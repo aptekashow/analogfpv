@@ -186,7 +186,7 @@ class MainWindow(QMainWindow):
         ctl.addWidget(self.stop_btn)
         ctl.addStretch()
         self.backend_path = QLineEdit()
-        self.backend_path.setPlaceholderText("Путь к kp_live")
+        self.backend_path.setPlaceholderText("kp_live.exe или wsl://Ubuntu/home/user/.../kp_live")
         ctl.addWidget(QLabel("Радиобэкенд"))
         pathrow = QHBoxLayout(); pathrow.addWidget(self.backend_path)
         browse = QPushButton("…"); browse.setFixedWidth(42); browse.clicked.connect(self.choose_backend); pathrow.addWidget(browse)
@@ -224,7 +224,7 @@ class MainWindow(QMainWindow):
         self.gain.setCurrentIndex(max(0, self.gain.findData(self.settings.value("gain", "auto"))))
 
     def choose_backend(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Выбрать радиобэкенд", "", "Executable (kp_live.exe);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(self, "Выбрать Windows радиобэкенд", "", "Executable (kp_live.exe);;All files (*)")
         if path:
             self.backend_path.setText(path)
             self.settings.setValue("backend", path)
