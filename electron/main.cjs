@@ -124,8 +124,27 @@ async function createWindow() {
     }
   });
   window.on('page-title-updated', event => { event.preventDefault(); window.setTitle('AnalogFPV'); });
-  window.loadURL(url);
   window.on('closed', () => { window = null; });
+  await window.loadURL(url);
+
+  if (process.argv.includes('--smoke-test')) {
+    const report = await window.webContents.executeJavaScript(`(async () => {
+      const wasm = await fetch('./r/' + (document.querySelector('meta[name="kepyur-build"]')?.content || '') + '/kepyur.wasm').catch(() => null);
+      return {
+        webusb: !!navigator.usb,
+        secureContext: isSecureContext,
+        crossOriginIsolated,
+        sharedArrayBuffer: typeof SharedArrayBuffer !== 'undefined',
+        wasmSimd: WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123])),
+        jspi: typeof WebAssembly.Suspending === 'function',
+        pageTitle: document.title
+      };
+    })()`);
+    console.log('ANALOGFPV_SMOKE ' + JSON.stringify(report));
+    const ok = report.webusb && report.secureContext && report.crossOriginIsolated &&
+      report.sharedArrayBuffer && report.wasmSimd && report.jspi;
+    app.exit(ok ? 0 : 2);
+  }
 }
 
 app.whenReady().then(createWindow).catch(error => {
