@@ -25,8 +25,7 @@ jobs:
           cp "$HOME/.local/bin/analogfpv-kp-live" package/analogfpv-kp-live
           cp "$HOME/analogfpv-radio-src/LICENSE" package/UPSTREAM-GPL-2.0.txt
           {
-            echo "Upstream source: https://github.com/gilankpam/kepyur"
-            echo "Tag: v0.0.3"
+            echo "Radio source tag: v0.0.3"
             echo "Commit: $(git -C "$HOME/analogfpv-radio-src" rev-parse HEAD)"
             echo "wifi-sdr: $(git -C "$HOME/analogfpv-radio-src/third_party/wifi-sdr" rev-parse HEAD)"
             echo "Built on: Ubuntu 24.04 x86_64"
