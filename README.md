@@ -1,34 +1,19 @@
 # AnalogFPV
 
-Windows desktop control panel for receiving analog FPV 5.8 GHz and HDZero video with supported USB SDR adapters.
+Windows desktop application for analog FPV 5.8 GHz and HDZero video reception.
 
-## Project status
+## Development status
 
-This repository is the Windows desktop application and packaging layer. The radio/DSP backend is included as a pinned source dependency in `vendor/radio-core`. The Windows GUI and the radio backend are separate processes so that the UI remains responsive during scanning and decoding.
+Active development is in the [develop/windows-desktop](https://github.com/aptekashow/analogfpv/tree/develop/windows-desktop) branch.
 
-**Hardware support is adapter-specific.** The first supported adapter family is Realtek RTL8812BU. Confirm the exact USB ID and chipset before purchasing or connecting an adapter. A product name alone is not enough: revisions can use different chipsets.
+The development branch contains the PySide6 desktop interface, a process bridge for the real radio backend, Windows GUI packaging workflow, and a WSL2 setup/build path for the Linux desktop radio backend.
 
-## Windows architecture
+**There is no hardware-ready release yet.** The GUI is implemented, but the radio backend still needs a successful build and live verification with the target USB adapter. The backend is not vendored in this repository and the application does not simulate reception.
 
-The current backend build system is Linux/Nix-first. The Windows application is designed to run the backend inside WSL2 and communicate with it through standard input/output. This avoids pretending that a Linux-only USB/radio build is a native Windows executable. USB access from WSL2 requires USB/IP forwarding (usbipd-win) and is documented in `docs/WINDOWS_SETUP_RU.md`.
+## Important hardware note
 
-The GUI can be developed and packaged independently. A release is not considered hardware-ready until the backend builds, the USB adapter is visible inside WSL2, and live video is verified on the target hardware.
+Adapter support depends on the exact chipset, USB VID:PID and hardware revision. A product name alone is not enough to confirm compatibility.
 
-## Build the Windows GUI
+## License
 
-Requires Python 3.11+ and Windows 10/11:
-
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-python app\main.py
-```
-
-## License and third-party notices
-
-The application-specific files are licensed under MIT. The radio/DSP dependency retains its own GPL-2.0 license and copyright notices. See `THIRD_PARTY_NOTICES.md` and the license files inside `vendor/radio-core`. Changes to or distribution of the GPL-covered backend must comply with GPL-2.0, including providing the corresponding source.
-
-## Disclaimer
-
-AnalogFPV is an independent community project and is not affiliated with the manufacturers of FPV video systems or USB adapters.
+The desktop application and the separately built radio backend have different licensing obligations. The backend build script retrieves its upstream source and preserves its original GPL-2.0 license. See the development branch for build instructions and third-party details.
