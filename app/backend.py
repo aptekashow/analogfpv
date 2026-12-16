@@ -96,9 +96,10 @@ class RadioBackend(QObject):
                 width, height = int(w), int(h)
                 break
         # Native output modes documented by the decoder. HDZero mode is explicitly reported in hdz_format.
-        if not width and obj.get("watch_kind") == "analog":
+        kind = str(obj.get("watch_kind") or "").lower()
+        if not width and "analog" in kind:
             width, height = 720, 484
-        elif not width and obj.get("watch_kind") == "hdz":
+        elif not width and ("hdz" in kind or "hdzero" in kind):
             fmt = str(obj.get("hdz_format") or "").lower()
             if "1080" in fmt:
                 width, height = 1440, 1080
