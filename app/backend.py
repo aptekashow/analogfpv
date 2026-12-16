@@ -76,19 +76,29 @@ class RadioBackend(QObject):
 
     def _update_dimensions(self, obj: dict):
         candidates = [obj.get("video"), obj.get("analog"), obj.get("hdz"), obj.get("watch")]
+        width, height = 0, 0
         for item in candidates:
             if not isinstance(item, dict):
                 continue
             w = item.get("width") or item.get("video_width")
             h = item.get("height") or item.get("video_height")
             if w and h and 160 <= int(w) <= 4096 and 120 <= int(h) <= 2160:
-                self._width, self._height = int(w), int(h)
-                return
-        # Known native decoder output sizes. Use the active system to disambiguate when status has no dimensions.
-        if obj.get("watch_kind") == "analog":
-            self._width, self._height = 720, 484
-        elif obj.get("watch_kind") == "hdz":
-            self._width, self._height = 960, 720
+                width, height = int(w), int(h)
+                break
+        # Native output modes documented by the decoder. HDZero mode is explicitly reported in hdz_format.
+        if not width and obj.get("watch_kind") == "analog":
+            width, height = 720, 484
+        elif not width and obj.get("watch_kind") == "hdz":
+            fmt = str(obj.get("hdz_format") or "").lower()
+            if "1080" in fmt:
+                width, height = 1440, 1080
+            elif "540" in fmt:
+                width, height = 720, 536
+            else:
+                width, height = 960, 720
+        if width and height and (width, height) != (self._width, self._height):
+            self._width, self._height = width, height
+            self._stdout.clear()
 
     def _read_stdout(self):
         self._stdout.extend(bytes(self.process.readAllStandardOutput()))
