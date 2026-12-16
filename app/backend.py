@@ -35,19 +35,29 @@ class RadioBackend(QObject):
               system: str = "analog", antennas: str = "1", gain: str = "auto"):
         if self.running:
             self.stop()
-        exe = Path(executable).expanduser()
-        if not exe.is_file():
-            self.error.emit(f"Не найден радиобэкенд: {exe}")
-            return
         args = ["--antennas", antennas, "--gain", gain, "--frames", "--strips"]
         if mode == "scan":
             args += ["--scan", system]
         else:
             args += ["--watch", f"{frequency:.3f}", "--kind", system]
+        target = executable.strip()
+        if target.lower().startswith("wsl://"):
+            route = target[6:].split("/", 1)
+            if len(route) != 2 or not route[0] or not route[1]:
+                self.error.emit("Формат WSL-пути: wsl://Ubuntu/home/user/path/kp_live")
+                return
+            program = "wsl.exe"
+            args = ["-d", route[0], "--", "/" + route[1].lstrip("/")] + args
+        else:
+            exe = Path(target).expanduser()
+            if not exe.is_file():
+                self.error.emit(f"Не найден радиобэкенд: {exe}")
+                return
+            program = str(exe)
         self._stderr.clear()
         self._stdout.clear()
         self._width = self._height = 0
-        self.process.start(str(exe), args)
+        self.process.start(program, args)
         if not self.process.waitForStarted(4000):
             self.error.emit(self.process.errorString())
 
