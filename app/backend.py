@@ -26,6 +26,8 @@ class RadioBackend(QObject):
         self._width = 0
         self._height = 0
         self._last_status = {}
+        self._wsl_distro = None
+        self._wsl_binary = None
 
     @property
     def running(self) -> bool:
@@ -47,13 +49,17 @@ class RadioBackend(QObject):
                 self.error.emit("Формат WSL-пути: wsl://Ubuntu/home/user/path/kp_live")
                 return
             program = "wsl.exe"
-            args = ["-d", route[0], "--", "/" + route[1].lstrip("/")] + args
+            self._wsl_distro = route[0]
+            self._wsl_binary = "/" + route[1].lstrip("/")
+            args = ["-d", route[0], "--", self._wsl_binary] + args
         else:
             exe = Path(target).expanduser()
             if not exe.is_file():
                 self.error.emit(f"Не найден радиобэкенд: {exe}")
                 return
             program = str(exe)
+            self._wsl_distro = None
+            self._wsl_binary = None
         self._stderr.clear()
         self._stdout.clear()
         self._width = self._height = 0
@@ -64,6 +70,11 @@ class RadioBackend(QObject):
     def stop(self):
         if not self.running:
             return
+        if self._wsl_distro and self._wsl_binary:
+            # Send SIGINT to the Linux receiver so it can close libusb cleanly.
+            QProcess.execute("wsl.exe", [
+                "-d", self._wsl_distro, "--", "pkill", "-INT", "-f", self._wsl_binary
+            ])
         self.process.terminate()
         if not self.process.waitForFinished(1800):
             self.process.kill()
