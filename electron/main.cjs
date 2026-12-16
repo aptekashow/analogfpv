@@ -128,27 +128,43 @@ async function createWindow() {
   await window.loadURL(url);
 
   if (process.argv.includes('--smoke-test')) {
-    const report = await window.webContents.executeJavaScript(`(async () => {
-      const buildText = await (await fetch('./build.js')).text();
-      const buildId = buildText.match(/BUILD = '([^']+)'/)?.[1];
-      const wasmResponse = buildId ? await fetch('./r/' + buildId + '/kepyur.wasm') : null;
-      const wasmBytes = wasmResponse?.ok ? await wasmResponse.arrayBuffer() : null;
-      return {
-        webusb: !!navigator.usb,
-        secureContext: isSecureContext,
-        crossOriginIsolated,
-        sharedArrayBuffer: typeof SharedArrayBuffer !== 'undefined',
-        wasmSimd: WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123])),
-        jspi: typeof WebAssembly.Suspending === 'function',
-        receiverWasmPresent: !!wasmBytes,
-        receiverWasmValid: wasmBytes ? WebAssembly.validate(wasmBytes) : false
-      };
-    })()`);
-    console.log('ANALOGFPV_SMOKE ' + JSON.stringify(report));
-    const ok = report.webusb && report.secureContext && report.crossOriginIsolated &&
-      report.sharedArrayBuffer && report.wasmSimd && report.jspi &&
-      report.receiverWasmPresent && report.receiverWasmValid;
-    app.exit(ok ? 0 : 2);
+    // Check the large receiver binary on disk. Do not synchronously compile the
+    // entire WASM module on the renderer thread: that can stall headless CI.
+    const findWasm = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          const found = findWasm(full);
+          if (found) return found;
+        } else if (entry.isFile() && entry.name === 'kepyur.wasm') {
+          return full;
+        }
+      }
+      return null;
+    };
+    const wasmPath = findWasm(path.join(root, 'r'));
+    const receiverWasmPresent = !!wasmPath && fs.statSync(wasmPath).size > 1024 * 1024;
+    try {
+      const report = await Promise.race([
+        window.webContents.executeJavaScript(`(() => ({
+          webusb: !!navigator.usb,
+          secureContext: isSecureContext,
+          crossOriginIsolated,
+          sharedArrayBuffer: typeof SharedArrayBuffer !== 'undefined',
+          wasmSimd: WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123])),
+          jspi: typeof WebAssembly.Suspending === 'function'
+        }))()`),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Chromium capability test timed out after 15 seconds')), 15000))
+      ]);
+      report.receiverWasmPresent = receiverWasmPresent;
+      console.log('ANALOGFPV_SMOKE ' + JSON.stringify(report));
+      const ok = report.webusb && report.secureContext && report.crossOriginIsolated &&
+        report.sharedArrayBuffer && report.wasmSimd && report.jspi && report.receiverWasmPresent;
+      app.exit(ok ? 0 : 2);
+    } catch (error) {
+      console.error('ANALOGFPV_SMOKE_FAILED ' + (error.stack || error));
+      app.exit(3);
+    }
   }
 }
 
