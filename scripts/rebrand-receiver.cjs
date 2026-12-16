@@ -58,29 +58,4 @@ radioSource = radioSource.replace(oldStatus, newStatus);
 fs.writeFileSync(radioFile, radioSource);
 
 
- // Route diagnostic stream tests through the app's managed lifecycle so the UI
- // captures progress/results and automatically resumes the watched channel.
- const appStateFile = path.join(app, 'src', 'lib', 'app.svelte.js');
- let appStateSource = fs.readFileSync(appStateFile, 'utf8');
- const oldTestFunction = /  function startUsbTest\\(\\) \\{[\\s\\S]*?\\n  \\}/;
- const newTestFunction = `  function startUsbTest(rateSel = null, seconds = 20) {
-    if (app.state !== AppState.RUNNING || testRunning) return;
-    testPlan = rateSel == null ? [[1, 60], [2, 60]] : [[rateSel, seconds]];
-    testResults = [];
-    nextTest();
-  }`;
- if (!oldTestFunction.test(appStateSource)) throw new Error('Could not locate startUsbTest(); refusing an unsafe test lifecycle patch');
- appStateSource = appStateSource.replace(oldTestFunction, newTestFunction);
- fs.writeFileSync(appStateFile, appStateSource);
-
- const managedTest20 = `<button onclick={() => app.command('test 2 20')}>Test 20 MS/s 20 s</button>`;
- const managedTest40 = `<button onclick={() => app.command('test 1 20')}>Test 40 MS/s 20 s</button>`;
- if (!debugSource.includes(managedTest20) || !debugSource.includes(managedTest40)) {
-   throw new Error('Could not locate diagnostic test buttons; refusing an unsafe UI patch');
- }
- debugSource = debugSource
-   .replace(managedTest20, `<button onclick={() => app.startUsbTest(2, 20)}>Test 20 MS/s 20 s</button>`)
-   .replace(managedTest40, `<button onclick={() => app.startUsbTest(1, 20)}>Test 40 MS/s 20 s</button>`);
- fs.writeFileSync(debugFile, debugSource);
-
 console.log('Receiver UI rebranded to AnalogFPV.');
