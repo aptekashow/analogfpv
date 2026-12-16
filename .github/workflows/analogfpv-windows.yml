@@ -1,0 +1,97 @@
+name: AnalogFPV Windows installer
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [rebuild/electron-wasm]
+    paths:
+      - "package.json"
+      - "electron/**"
+      - ".github/workflows/analogfpv-windows.yml"
+      - "README.md"
+      - "scripts/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build-receiver:
+    name: Build real Kepyur WebAssembly receiver
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout AnalogFPV
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned Kepyur engine
+        env:
+          KEPYUR_REV: 9dd999e2a47ac0ba9a9c7f34d60a710304fff358
+        run: |
+          git clone https://github.com/aptekashow/kepyur.git receiver
+          git -C receiver checkout "$KEPYUR_REV"
+          git -C receiver submodule update --init third_party/libusb third_party/wifi-sdr
+          git -C receiver/third_party/wifi-sdr submodule update --init external/devourer
+
+      - name: Apply AnalogFPV branding
+        run: node scripts/rebrand-receiver.cjs receiver
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-25.11
+
+      - name: Build receiver site
+        working-directory: receiver
+        run: nix-shell --arg web true --run "scripts/build-web.sh"
+
+      - name: Upload complete receiver site
+        uses: actions/upload-artifact@v4
+        with:
+          name: analogfpv-web-site
+          path: receiver/build/web/site/
+          if-no-files-found: error
+          retention-days: 2
+
+  windows-installer:
+    name: Package and smoke-test Windows x64
+    needs: build-receiver
+    runs-on: windows-2022
+    steps:
+      - name: Checkout AnalogFPV
+        uses: actions/checkout@v4
+
+      - name: Download receiver site
+        uses: actions/download-artifact@v4
+        with:
+          name: analogfpv-web-site
+          path: build/web/site
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Electron
+        run: npm install --no-audit --no-fund
+
+      - name: Verify embedded receiver files
+        shell: pwsh
+        run: |
+          if (!(Test-Path "build/web/site/index.html")) { throw "Receiver site index.html is missing" }
+          if (!(Get-ChildItem "build/web/site/r" -Filter "kepyur.wasm" -Recurse)) { throw "Real Kepyur WASM decoder is missing" }
+          if (!(Get-ChildItem "build/web/site/r" -Filter "worker.js" -Recurse)) { throw "Radio worker is missing" }
+
+      - name: Run Electron Chromium capability test
+        run: npx electron . --smoke-test
+
+      - name: Build single-file Windows installer
+        run: npm run dist:win
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnalogFPV-Windows-x64-Installer
+          path: dist/AnalogFPV-Setup-*-x64.exe
+          if-no-files-found: error
+          retention-days: 14
