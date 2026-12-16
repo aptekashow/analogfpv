@@ -30,6 +30,8 @@ const diagnosticLines = [
   "      `USB link ${s.usb3 ? 'USB 3 / SuperSpeed' : 'USB 2 / High-Speed'}  unstable ${s.usb_unstable ? 'YES' : 'no'}  restarts ${s.restarts ?? 0}  reopens ${s.reopens ?? 0}\\n` +",
   "      `Antenna paths ${s.antennas ?? '-'}  SNR A/B ${s.ant_snr_db?.[0]?.toFixed?.(1) ?? '-'} / ${s.ant_snr_db?.[1]?.toFixed?.(1) ?? '-'} dB  active ${s.ant_active == null ? '-' : (s.ant_active === 0 ? 'A' : 'B')}\\n` +",
   "      `Video lock ${((s.video?.lock ?? 0) * 100).toFixed(0)}%  losses ${s.video?.losses ?? '-'}  reacquisitions ${s.video?.acquisitions ?? '-'}  rephases ${s.video?.rephases ?? '-'}  holding ${s.video?.holding ? 'YES' : 'no'}\\n` +"
+  "      `Sync SNR ${s.video?.sync_snr?.toFixed?.(1) ?? '-'}  burst err ${s.video?.burst_err?.toFixed?.(3) ?? '-'} rad  level jumps ${s.video?.level_jumps ?? '-'}  coasted fields ${s.video?.fields_coasted ?? '-'}\\n` +",
+  "      `Sync depth ${s.video?.depth_ref?.toFixed?.(3) ?? '-'} MHz  channel filter ${s.video?.filter_mhz?.toFixed?.(2) ?? '-'} MHz\\n` +"
 ].join('\n');
 if (!debugSource.includes(stateLine)) throw new Error('Could not locate upstream Debug.svelte status line; refusing an unsafe patch');
 debugSource = debugSource.replace(stateLine, diagnosticLines);
