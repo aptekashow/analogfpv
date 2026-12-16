@@ -1,38 +1,40 @@
 # AnalogFPV
 
-Windows desktop application project for analog FPV 5.8 GHz and HDZero reception.
+Windows desktop project for analog FPV 5.8 GHz and HDZero.
 
-## Current development state
+## Current implementation
 
-This is the initial project setup. The Windows GUI, packaging pipeline and radio backend integration are being developed in stages. **A working receiver or hardware-ready installer is not available yet.**
+The first Windows desktop interface is now in the repository:
 
-The upstream radio/DSP source uses a Linux/Nix-oriented build and USB streaming stack. A Windows application alone cannot access the radio or decode video; the backend must also be built and connected. We will only mark a release as ready after CI builds the application and the backend, and live reception is tested with a supported adapter.
+- Dark control-room layout with live video panel.
+- Analog / HDZero / combined scan selection.
+- Manual frequency tuning, antenna diversity and gain controls.
+- Receiver telemetry, discovered pilots and RGB frame display.
+- Separate radio process bridge; no simulated receiver status.
 
-## Hardware
+See [Russian desktop instructions](README_RU.md).
 
-The backend source currently targets Realtek RTL8812BU-based USB adapters. Compatibility must be checked by the exact USB VID:PID and hardware revision. Do not assume every product sold under one model name uses the same chipset.
+## Radio backend status
 
-## Windows GUI development
+The desktop GUI is implemented, but a verified Windows radio executable is **not yet included**. The original C++ radio source builds through a Linux/Nix-oriented desktop toolchain. A working source tree is not the same as a tested Windows binary. The GUI currently requires a separately built `kp_live` executable and will report a missing backend instead of pretending to receive video.
 
-Requires Python 3.11+ and Windows 10/11:
+The Windows Actions workflow packages and uploads the GUI only. It does not claim to build or include the radio backend.
+
+## Adapter compatibility
+
+Use exact USB VID:PID and hardware revision. The upstream hardware table lists TP-Link Archer T4U v3 (`2357:0115`), T3U (`2357:012d`), T3U Plus (`2357:0138`), and likely-compatible but untested RTL8812BU devices (`0bda:b812`). Other models need verification.
+
+## Development
+
+- Python 3.12+
+- PySide6
+- PyInstaller
 
 ```powershell
-py -3.11 -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python app\main.py
 ```
 
-## Third-party code and licensing
-
-The radio/DSP implementation is developed upstream by its respective authors and has its own license and notices. Before vendoring, modifying, or distributing it, this project will pin the exact source revision and preserve all required notices and source-code obligations. The desktop application license will be documented separately.
-
-## Roadmap
-
-- [x] Create dedicated repository and project identity.
-- [ ] Implement Windows desktop interface.
-- [ ] Integrate and build the radio/DSP backend.
-- [ ] Add adapter discovery and connection diagnostics.
-- [ ] Add analog and HDZero scanning, tuning and video display.
-- [ ] Build and publish a Windows x64 package.
-- [ ] Verify live video on physical hardware.
+The GUI build workflow runs on Windows and uploads a portable GUI artifact. Live radio operation still requires the native backend and a compatible USB adapter.
