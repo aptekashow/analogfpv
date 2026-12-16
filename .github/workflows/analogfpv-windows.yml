@@ -11,6 +11,7 @@ on:
       - "electron/**"
       - ".github/workflows/analogfpv-windows.yml"
       - "README.md"
+      - "scripts/**"
 
 permissions:
   contents: read
@@ -31,6 +32,9 @@ jobs:
           git -C receiver checkout "$KEPYUR_REV"
           git -C receiver submodule update --init third_party/libusb third_party/wifi-sdr
           git -C receiver/third_party/wifi-sdr submodule update --init external/devourer
+
+      - name: Apply AnalogFPV branding
+        run: node scripts/rebrand-receiver.cjs receiver
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31
