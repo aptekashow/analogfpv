@@ -253,7 +253,10 @@ class MainWindow(QMainWindow):
         self.settings.setValue("antennas", antennas)
         self.settings.setValue("gain", gain)
         self.video.setText("ПОДКЛЮЧЕНИЕ К USB-ПРИЁМНИКУ…")
-        self.backend.start(exe, mode, self.frequency.value(), system, antennas, gain)
+        if not self.backend.start(exe, mode, self.frequency.value(), system, antennas, gain):
+            self.scan_btn.setEnabled(True); self.tune_btn.setEnabled(True); self.stop_btn.setEnabled(False)
+            self.live.setText("●  OFFLINE")
+            return
         self.scan_btn.setEnabled(False); self.tune_btn.setEnabled(False); self.stop_btn.setEnabled(True)
         self.live.setText("●  CONNECTING")
         self.statusBar().showMessage("Запуск радиобэкенда…")
