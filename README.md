@@ -37,4 +37,4 @@ python -m pip install -r requirements.txt
 python app\main.py
 ```
 
-The GUI build workflow runs on Windows and uploads a portable GUI artifact. Live radio operation still requires the native backend and a compatible USB adapter.
+A Windows Actions workflow is configured to package the GUI. The Linux backend workflow is configured to build the pinned radio executable for use through WSL2. Workflow execution and live reception still need to be verified. See [WSL2 setup](docs/WSL2_BACKEND_RU.md).
