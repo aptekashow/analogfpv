@@ -63,17 +63,17 @@ function startLocalServer(root) {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
       const address = server.address();
-      resolve(`http://localhost:${address.port}/`);
+      resolve(`http://127.0.0.1:${address.port}/`);
     });
   });
 }
 
 function configureUsb(ses) {
   ses.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
-    return permission === 'usb' && requestingOrigin.startsWith('http://localhost:');
+    return permission === 'usb' && requestingOrigin.startsWith('http://127.0.0.1:');
   });
   ses.setPermissionRequestHandler((_webContents, permission, callback, details) => {
-    callback(permission === 'usb' && String(details.requestingUrl || '').startsWith('http://localhost:'));
+    callback(permission === 'usb' && String(details.requestingUrl || '').startsWith('http://127.0.0.1:'));
   });
   ses.setDevicePermissionHandler(({ device }) => isSupported(device));
 
