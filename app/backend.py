@@ -47,7 +47,7 @@ class RadioBackend(QObject):
             route = target[6:].split("/", 1)
             if len(route) != 2 or not route[0] or not route[1]:
                 self.error.emit("Формат WSL-пути: wsl://Ubuntu/home/user/path/kp_live")
-                return
+                return False
             program = "wsl.exe"
             self._wsl_distro = route[0]
             self._wsl_binary = "/" + route[1].lstrip("/")
@@ -56,7 +56,7 @@ class RadioBackend(QObject):
             exe = Path(target).expanduser()
             if not exe.is_file():
                 self.error.emit(f"Не найден радиобэкенд: {exe}")
-                return
+                return False
             program = str(exe)
             self._wsl_distro = None
             self._wsl_binary = None
@@ -66,6 +66,8 @@ class RadioBackend(QObject):
         self.process.start(program, args)
         if not self.process.waitForStarted(4000):
             self.error.emit(self.process.errorString())
+            return False
+        return True
 
     def stop(self):
         if not self.running:
