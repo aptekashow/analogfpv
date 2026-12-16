@@ -85,9 +85,17 @@ class MainWindow(QMainWindow):
         sub.setObjectName("muted")
         sv.addWidget(sub)
         sv.addSpacing(26)
-        sv.addWidget(self._nav("  Обзор", True))
-        sv.addWidget(self._nav("  Приёмник"))
-        sv.addWidget(self._nav("  Настройки"))
+        nav_label = QLabel("  ОБЗОР")
+        nav_label.setStyleSheet("background:#173b3b;color:#67e6c9;border-left:3px solid #18c5a6;border-radius:7px;padding:12px;font-weight:700;")
+        sv.addWidget(nav_label)
+        sv.addSpacing(14)
+        sv.addWidget(QLabel("ПРИЁМНИК"))
+        sv.addWidget(QLabel("•  Analog 5.8 GHz"))
+        sv.addWidget(QLabel("•  HDZero"))
+        sv.addSpacing(14)
+        sv.addWidget(QLabel("УПРАВЛЕНИЕ"))
+        sv.addWidget(QLabel("•  Сканирование"))
+        sv.addWidget(QLabel("•  Ручная настройка"))
         sv.addStretch()
         self.device_badge = QLabel("●  ПРИЁМНИК НЕ ПОДКЛЮЧЁН")
         self.device_badge.setObjectName("muted")
@@ -208,10 +216,6 @@ class MainWindow(QMainWindow):
         menu = self.menuBar().addMenu("Файл")
         choose = QAction("Выбрать радиобэкенд…", self); choose.triggered.connect(self.choose_backend); menu.addAction(choose)
         exit_action = QAction("Выход", self); exit_action.triggered.connect(self.close); menu.addAction(exit_action)
-
-    def _nav(self, text, checked=False):
-        b = QPushButton(text); b.setObjectName("nav"); b.setCheckable(True); b.setChecked(checked); b.setEnabled(False)
-        return b
 
     def _restore(self):
         self.backend_path.setText(self.settings.value("backend", ""))
