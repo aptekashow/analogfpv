@@ -62,19 +62,14 @@ fs.writeFileSync(radioFile, radioSource);
  // captures progress/results and automatically resumes the watched channel.
  const appStateFile = path.join(app, 'src', 'lib', 'app.svelte.js');
  let appStateSource = fs.readFileSync(appStateFile, 'utf8');
- const oldTestFunction = `  function startUsbTest() {
-     if (app.state !== AppState.RUNNING || testRunning) return;
-     testPlan = [[1, 60], [2, 60]]; // 40 MS/s for 60 s, then 20 MS/s for 60 s
-     testResults = [];
-     nextTest();
-   }`;
+ const oldTestFunction = /  function startUsbTest\\(\\) \\{[\\s\\S]*?\\n  \\}/;
  const newTestFunction = `  function startUsbTest(rateSel = null, seconds = 20) {
-     if (app.state !== AppState.RUNNING || testRunning) return;
-     testPlan = rateSel == null ? [[1, 60], [2, 60]] : [[rateSel, seconds]];
-     testResults = [];
-     nextTest();
-   }`;
- if (!appStateSource.includes(oldTestFunction)) throw new Error('Could not locate startUsbTest(); refusing an unsafe test lifecycle patch');
+    if (app.state !== AppState.RUNNING || testRunning) return;
+    testPlan = rateSel == null ? [[1, 60], [2, 60]] : [[rateSel, seconds]];
+    testResults = [];
+    nextTest();
+  }`;
+ if (!oldTestFunction.test(appStateSource)) throw new Error('Could not locate startUsbTest(); refusing an unsafe test lifecycle patch');
  appStateSource = appStateSource.replace(oldTestFunction, newTestFunction);
  fs.writeFileSync(appStateFile, appStateSource);
 
