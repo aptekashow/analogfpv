@@ -7,6 +7,19 @@ module.exports = function addTuningControls(root) {
   for (const [a,b,label] of reps) { if (!s.includes(a)) throw new Error('Tuning controls: missing '+label+' in '+rel); s=s.replace(a,b); }
   fs.writeFileSync(file,s);
  };
+ // Extend the upstream antenna selector with the hardware-supported A-only mode.
+ edit('src/lib/kinds.js', [
+  ["export const DIV_ONE = 0; // diversity (kp::Diversity's order)", "export const DIV_ONE = 0; // diversity (kp::Diversity's order)", "one antenna constant"]
+ ]);
+ edit('src/lib/app.svelte.js', [
+  ["await cmd(`diversity ${prefs.diversity === 'best' ? DIV_BEST : DIV_COMBINE}`);", "await cmd(`diversity ${prefs.diversity === 'best' ? DIV_BEST : prefs.diversity === 'one' ? DIV_ONE : DIV_COMBINE}`);", "connect antenna mode"],
+  ["else if (key === 'diversity') await cmd(`diversity ${v === 'best' ? DIV_BEST : DIV_COMBINE}`);", "else if (key === 'diversity') await cmd(`diversity ${v === 'best' ? DIV_BEST : v === 'one' ? DIV_ONE : DIV_COMBINE}`);", "live antenna mode"]
+ ]);
+ edit('src/SettingsScreen.svelte', [
+  ["const modes = ['combine', 'best'];", "const modes = ['one', 'combine', 'best'];", "antenna modes"],
+  ["<p>Combine adds both antennas (A and B) together: the steadiest picture through fades, more CPU. Best receives on the better one alone: less CPU.</p></div>\n        <div class=\"w200\"><Segmented options={['Combine', 'Best']} selected={Math.max(modes.indexOf(app.settings.diversity), 0)} label=\"Diversity\"", "<p>One uses antenna A only. Combine adds A and B. Best selects the stronger/cleaner path automatically.</p></div>\n        <div class=\"w300\"><Segmented options={['One · A only', 'Combine', 'Best']} selected={Math.max(modes.indexOf(app.settings.diversity), 0)} label=\"Antenna mode\"", "antenna mode selector"],
+  ["  .w200 { width: 200px; flex: none; }", "  .w200 { width: 200px; flex: none; }\n  .w300 { width: 300px; flex: none; }", "antenna selector width"]
+ ]);
  edit('src/lib/prefs.js', [
   ["    get comb() { return bool('comb', false); },", "    get comb() { return bool('comb', false); },\n    get gain() { const v = read('gain'); return typeof v === 'number' && (v === 999 || (v >= 0 && v <= 49)) ? v : 999; },\n    set gain(v) { write('gain', v); },\n    get strips() { return bool('strips', false); },\n    set strips(v) { write('strips', !!v); },", "gain prefs"]
  ]);
