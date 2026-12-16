@@ -265,10 +265,20 @@ class MainWindow(QMainWindow):
         self.last_status = data
         opened = data.get("open", False)
         mode = str(data.get("mode", "idle")).upper()
-        self.live.setText("●  LIVE" if opened else "●  OFFLINE")
-        self.live.setStyleSheet("color:#62e5bd;font-weight:800;padding:8px 12px;background:#12352e;border-radius:8px;" if opened else "color:#e3a45e;font-weight:800;padding:8px 12px;background:#2a2118;border-radius:8px;")
-        self.device_badge.setText("●  USB-ПРИЁМНИК ОБНАРУЖЕН" if opened else "●  НЕТ СВЯЗИ С ПРИЁМНИКОМ")
         watch = data.get("watch") or {}
+        if not opened:
+            live_text, live_color = "●  OFFLINE", "#e3a45e"
+        elif mode == "SCAN":
+            live_text, live_color = "●  SCANNING", "#67c9ef"
+        elif mode == "WATCH" and watch.get("locked"):
+            live_text, live_color = "●  VIDEO LOCK", "#62e5bd"
+        elif mode == "WATCH":
+            live_text, live_color = "●  SEARCHING", "#e3c36e"
+        else:
+            live_text, live_color = "●  CONNECTED", "#62e5bd"
+        self.live.setText(live_text)
+        self.live.setStyleSheet(f"color:{live_color};font-weight:800;padding:8px 12px;background:#172c31;border-radius:8px;")
+        self.device_badge.setText("●  USB-ПРИЁМНИК ОБНАРУЖЕН" if opened else "●  НЕТ СВЯЗИ С ПРИЁМНИКОМ")
         self.metric_widgets["freq"].setText(f'{watch.get("mhz", data.get("watch_hz", 0)/1e6):.3f} MHz' if watch else "—")
         bars = watch.get("bars")
         self.metric_widgets["signal"].setText(f"{bars}/4" if bars is not None else "—")
