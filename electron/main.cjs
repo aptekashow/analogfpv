@@ -125,7 +125,7 @@ async function createWindow() {
   });
   window.on('page-title-updated', event => { event.preventDefault(); window.setTitle('AnalogFPV'); });
   window.on('closed', () => { window = null; });
-  await window.loadURL(url);
+  const diagnostics = process.argv.includes('--diagnostics');\n  await window.loadURL(diagnostics ? `${url}?debug` : url);
 
   if (process.argv.includes('--smoke-test')) {
     // Check the large receiver binary on disk. Do not synchronously compile the
