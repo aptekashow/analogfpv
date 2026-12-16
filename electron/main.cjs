@@ -146,7 +146,8 @@ async function createWindow() {
     })()`);
     console.log('ANALOGFPV_SMOKE ' + JSON.stringify(report));
     const ok = report.webusb && report.secureContext && report.crossOriginIsolated &&
-      report.sharedArrayBuffer && report.wasmSimd && report.jspi;
+      report.sharedArrayBuffer && report.wasmSimd && report.jspi &&
+      report.receiverWasmPresent && report.receiverWasmValid;
     app.exit(ok ? 0 : 2);
   }
 }
