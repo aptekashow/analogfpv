@@ -57,4 +57,39 @@ if (!radioSource.includes(oldStatus)) throw new Error('Could not locate analog s
 radioSource = radioSource.replace(oldStatus, newStatus);
 fs.writeFileSync(radioFile, radioSource);
 
+
+// Route diagnostic stream tests through the app's test lifecycle. This keeps the
+// UI informed of progress, captures the final result, and restores the watched
+// channel automatically when the test completes.
+const appStateFile = path.join(app, 'src', 'lib', 'app.svelte.js');
+let appStateSource = fs.readFileSync(appStateFile, 'utf8');
+const oldTestFunction = `  function startUsbTest() {
+    if (app.state !== AppState.RUNNING || testRunning) return;
+    testPlan = [[1, 60], [2, 60]]; // 40 MS/s for 60 s, then 20 MS/s for 60 s
+    testResults = [];
+    nextTest();
+  }`;
+const newTestFunction = `  function startUsbTest(rateSel = null, seconds = 20) {
+    if (app.state !== AppState.RUNNING || testRunning) return;
+    // With no rate, retain the original full USB qualification sequence.
+    testPlan = rateSel == null ? [[1, 60], [2, 60]] : [[rateSel, seconds]];
+    testResults = [];
+    nextTest();
+  }`;
+if (!appStateSource.includes(oldTestFunction)) throw new Error('Could not locate startUsbTest(); refusing an unsafe test lifecycle patch');
+appStateSource = appStateSource.replace(oldTestFunction, newTestFunction);
+fs.writeFileSync(appStateFile, appStateSource);
+
+// The diagnostic buttons must use the managed test lifecycle rather than
+// issuing raw commands that bypass testRunning/result capture/auto-resume.
+const managedTest20 = `<button onclick={() => app.command('test 2 20')}>Test 20 MS/s 20 s</button>`;
+const managedTest40 = `<button onclick={() => app.command('test 1 20')}>Test 40 MS/s 20 s</button>`;
+if (!debugSource.includes(managedTest20) || !debugSource.includes(managedTest40)) {
+  throw new Error('Could not locate diagnostic test buttons; refusing an unsafe UI patch');
+}
+debugSource = debugSource
+  .replace(managedTest20, `<button onclick={() => app.startUsbTest(2, 20)}>Test 20 MS/s 20 s</button>`)
+  .replace(managedTest40, `<button onclick={() => app.startUsbTest(1, 20)}>Test 40 MS/s 20 s</button>`);
+fs.writeFileSync(debugFile, debugSource);
+
 console.log('Receiver UI rebranded to AnalogFPV.');
