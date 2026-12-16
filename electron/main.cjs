@@ -129,7 +129,10 @@ async function createWindow() {
 
   if (process.argv.includes('--smoke-test')) {
     const report = await window.webContents.executeJavaScript(`(async () => {
-      const wasm = await fetch('./r/' + (document.querySelector('meta[name="kepyur-build"]')?.content || '') + '/kepyur.wasm').catch(() => null);
+      const buildText = await (await fetch('./build.js')).text();
+      const buildId = buildText.match(/BUILD = '([^']+)'/)?.[1];
+      const wasmResponse = buildId ? await fetch('./r/' + buildId + '/kepyur.wasm') : null;
+      const wasmBytes = wasmResponse?.ok ? await wasmResponse.arrayBuffer() : null;
       return {
         webusb: !!navigator.usb,
         secureContext: isSecureContext,
@@ -137,7 +140,8 @@ async function createWindow() {
         sharedArrayBuffer: typeof SharedArrayBuffer !== 'undefined',
         wasmSimd: WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123])),
         jspi: typeof WebAssembly.Suspending === 'function',
-        pageTitle: document.title
+        receiverWasmPresent: !!wasmBytes,
+        receiverWasmValid: wasmBytes ? WebAssembly.validate(wasmBytes) : false
       };
     })()`);
     console.log('ANALOGFPV_SMOKE ' + JSON.stringify(report));
