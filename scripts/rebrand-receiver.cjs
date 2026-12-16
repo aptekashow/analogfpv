@@ -43,4 +43,16 @@ for (const file of ['index.html', 'public/manifest.webmanifest']) {
     .replace(/kepyur/g, 'AnalogFPV');
   if (after !== before) fs.writeFileSync(full, after);
 }
+// Expose the analog decoder's existing sync/colour measurements in the receiver status JSON.
+const radioFile = path.join(path.resolve(root), 'native', 'radio', 'watch_analog.cpp');
+let radioSource = fs.readFileSync(radioFile, 'utf8');
+const oldStatus = `    << ",\\"rephases\\":" << _vstats.rephases << ",\\"colour\\":" << (_vstats.colour ? "true" : "false") << "}";`;
+const newStatus = `    << ",\\"rephases\\":" << _vstats.rephases << ",\\"colour\\":" << (_vstats.colour ? "true" : "false")
+    << ",\\"sync_snr\\":" << _vstats.sync_snr << ",\\"burst_err\\":" << _vstats.burst_err
+    << ",\\"level_jumps\\":" << _vstats.level_jumps << ",\\"fields_coasted\\":" << _vstats.fields_coasted
+    << ",\\"depth_ref\\":" << _vstats.depth_ref << "}";`;
+if (!radioSource.includes(oldStatus)) throw new Error('Could not locate analog status JSON fields; refusing an unsafe patch');
+radioSource = radioSource.replace(oldStatus, newStatus);
+fs.writeFileSync(radioFile, radioSource);
+
 console.log('Receiver UI rebranded to AnalogFPV.');
