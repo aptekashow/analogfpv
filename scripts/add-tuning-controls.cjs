@@ -13,7 +13,6 @@ module.exports = function addTuningControls(root) {
  ]);
  edit('src/lib/app.svelte.js', [
   ["await cmd(`diversity ${prefs.diversity === 'best' ? DIV_BEST : DIV_COMBINE}`);", "await cmd(`diversity ${prefs.diversity === 'best' ? DIV_BEST : prefs.diversity === 'one' ? DIV_ONE : DIV_COMBINE}`);", "connect antenna mode"],
-  ["else if (key === 'diversity') await cmd(`diversity ${v === 'best' ? DIV_BEST : DIV_COMBINE}`);", "else if (key === 'diversity') await cmd(`diversity ${v === 'best' ? DIV_BEST : v === 'one' ? DIV_ONE : DIV_COMBINE}`);", "live antenna mode"]
  ]);
  edit('src/SettingsScreen.svelte', [
   ["const modes = ['combine', 'best'];", "const modes = ['one', 'combine', 'best'];", "antenna modes"],
@@ -26,7 +25,7 @@ module.exports = function addTuningControls(root) {
  edit('src/lib/app.svelte.js', [
   ["settings: { comb: prefs.comb, diversity: prefs.diversity, readout: prefs.readout, readoutPos: prefs.readoutPos },", "settings: { comb: prefs.comb, diversity: prefs.diversity, gain: prefs.gain, strips: prefs.strips, readout: prefs.readout, readoutPos: prefs.readoutPos },", "settings state"],
   ["      await cmd(\`comb \${prefs.comb ? 1 : 0}\`);", "      await cmd(\`comb \${prefs.comb ? 1 : 0}\`);\n      await cmd(\`gain \${prefs.gain}\`);\n      await cmd(\`strips \${prefs.strips ? 1 : 0}\`);", "connect settings"],
-  ["    if (key === 'comb') await cmd(\`comb \${v ? 1 : 0}\`);\n    else if (key === 'diversity') await cmd(\`diversity \${v === 'best' ? DIV_BEST : v === 'one' ? 0 : DIV_COMBINE}\`);\n    else return;\n    // the decoder is rebuilt by a new watch (only a watch in the last status)\n    if (app.status?.watch && app.state === AppState.RUNNING) await watch(watchingHz, watchingKind);",
+  ["    if (key === 'comb') await cmd(\`comb \${v ? 1 : 0}\`);\n    else if (key === 'diversity') await cmd(\`diversity \${v === 'best' ? DIV_BEST : DIV_COMBINE}\`);\n    else return;\n    // the decoder is rebuilt by a new watch (only a watch in the last status)\n    if (app.status?.watch && app.state === AppState.RUNNING) await watch(watchingHz, watchingKind);",
    "    if (key === 'comb') await cmd(\`comb \${v ? 1 : 0}\`);\n    else if (key === 'diversity') await cmd(\`diversity \${v === 'best' ? DIV_BEST : DIV_COMBINE}\`);\n    else if (key === 'gain') await cmd(\`gain \${v}\`);\n    else if (key === 'strips') { await cmd(\`strips \${v ? 1 : 0}\`); return; }\n    else return;\n    if (app.status?.watch && app.state === AppState.RUNNING) await watch(watchingHz, watchingKind);", "live settings"]
  ]);
  edit('src/SettingsScreen.svelte', [
