@@ -129,6 +129,10 @@ class RadioBackend(QObject):
     def _read_stdout(self):
         self._stdout.extend(bytes(self.process.readAllStandardOutput()))
         if not self._width or not self._height:
+            # During a scan the receiver may not yet have selected a video mode.
+            # Keep the raw pipe bounded until the first authoritative watch status.
+            if len(self._stdout) > 32_000_000:
+                self._stdout.clear()
             return
         size = self._width * self._height * 4
         if size <= 0 or size > 24_000_000:
