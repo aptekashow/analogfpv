@@ -24,7 +24,7 @@ jobs:
       - name: Compile-check Python sources
         run: python -m compileall -q app
       - name: Package desktop interface
-        run: pyinstaller --noconfirm --clean --windowed --name AnalogFPV --collect-binaries imageio_ffmpeg --collect-data imageio_ffmpeg app/main.py
+        run: pyinstaller --noconfirm --clean --windowed --name AnalogFPV --collect-all imageio_ffmpeg app/main.py
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
       - name: Build Windows installer
