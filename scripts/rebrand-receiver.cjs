@@ -58,4 +58,6 @@ radioSource = radioSource.replace(oldStatus, newStatus);
 fs.writeFileSync(radioFile, radioSource);
 
 
+require('./add-tuning-controls.cjs')(root);
+
 console.log('Receiver UI rebranded to AnalogFPV.');
