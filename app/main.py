@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QStackedWidget, QStatusBar, QMessageBox, QToolButton, QSizePolicy
 )
 from backend import RadioBackend
+from recording import VideoRecorder
 
 
 APP_DIR = Path(__file__).resolve().parent.parent
@@ -56,6 +57,11 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1120, 720)
         self.settings = QSettings("AnalogFPV", "Desktop")
         self.backend = RadioBackend(self)
+        self.recorder = VideoRecorder(self)
+        self.recorder.started.connect(self._recording_started)
+        self.recorder.finished.connect(self._recording_finished)
+        self.recorder.error.connect(self.show_error)
+        self.current_frame_size = None
         self.backend.status.connect(self.on_status)
         self.backend.frame.connect(self.on_frame)
         self.backend.log.connect(self.add_log)
@@ -294,7 +300,44 @@ class MainWindow(QMainWindow):
         elif mode == "SCAN":
             self.pilots.setText(f'Сканирование… {data.get("scan_step", 0)} / {data.get("scan_steps", 0)}')
 
+    def toggle_recording(self):
+        if self.recorder.recording:
+            self.recorder.stop()
+            self.record_btn.setEnabled(False)
+            self.record_btn.setText("Завершение MP4…")
+            return
+        if not self.current_frame_size:
+            QMessageBox.information(self, "Нет видеопотока", "Сначала запусти приём видео, затем начни запись.")
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Сохранить FPV-видео", str(Path.home() / "Videos" / "AnalogFPV.mp4"),
+            "Видео MP4 (*.mp4)"
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".mp4"):
+            path += ".mp4"
+        width, height = self.current_frame_size
+        self.recorder.start(path, width, height, 30)
+
+    def _recording_started(self, path):
+        self.record_btn.setText("■   Остановить запись")
+        self.record_btn.setEnabled(True)
+        self.statusBar().showMessage(f"Идёт запись FPV-видео: {path}")
+
+    def _recording_finished(self, path, code):
+        self.record_btn.setText("●   Запись MP4")
+        self.record_btn.setEnabled(bool(self.current_frame_size))
+        if code == 0:
+            self.statusBar().showMessage(f"Видео сохранено: {path}", 10000)
+        else:
+            self.statusBar().showMessage(f"Ошибка записи MP4 (код {code})", 10000)
+
     def on_frame(self, raw, width, height):
+        self.current_frame_size = (width, height)
+        self.record_btn.setEnabled(True)
+        if self.recorder.recording:
+            self.recorder.write_frame(raw)
         image = QImage(raw, width, height, width * 4, QImage.Format.Format_RGBX8888).copy()
         pix = QPixmap.fromImage(image)
         self.video.setPixmap(pix.scaled(self.video.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
@@ -319,6 +362,9 @@ class MainWindow(QMainWindow):
             self.video.setPixmap(pix.scaled(self.video.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
 
     def closeEvent(self, event):
+        if self.recorder.recording:
+            self.recorder.stop()
+            self.recorder.process.waitForFinished(5000)
         self.backend.stop()
         self.settings.setValue("backend", self.backend_path.text())
         super().closeEvent(event)
