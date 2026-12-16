@@ -1,0 +1,39 @@
+name: Linux radio backend build
+
+on:
+  push:
+    branches: [develop/windows-desktop]
+    paths:
+      - 'scripts/build_backend_wsl.sh'
+      - '.github/workflows/linux-radio-backend.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build pinned radio backend
+        run: bash scripts/build_backend_wsl.sh
+      - name: Prepare backend artifact and provenance
+        shell: bash
+        run: |
+          mkdir -p package
+          cp "$HOME/.local/bin/analogfpv-kp-live" package/analogfpv-kp-live
+          cp "$HOME/analogfpv-radio-src/LICENSE" package/UPSTREAM-GPL-2.0.txt
+          {
+            echo "Upstream source: https://github.com/gilankpam/kepyur"
+            echo "Tag: v0.0.3"
+            echo "Commit: $(git -C "$HOME/analogfpv-radio-src" rev-parse HEAD)"
+            echo "wifi-sdr: $(git -C "$HOME/analogfpv-radio-src/third_party/wifi-sdr" rev-parse HEAD)"
+            echo "Built on: Ubuntu 24.04 x86_64"
+          } > package/SOURCE-REVISION.txt
+          tar -czf AnalogFPV-radio-backend-linux-x64.tar.gz -C package .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AnalogFPV-radio-backend-linux-x64
+          path: AnalogFPV-radio-backend-linux-x64.tar.gz
+          if-no-files-found: error
