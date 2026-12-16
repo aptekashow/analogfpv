@@ -83,8 +83,8 @@ class RadioBackend(QObject):
 
     def _read_stderr(self):
         self._stderr.extend(bytes(self.process.readAllStandardError()))
-        while b"\\n" in self._stderr:
-            raw, _, rest = self._stderr.partition(b"\\n")
+        while b"\n" in self._stderr:
+            raw, _, rest = self._stderr.partition(b"\n")
             self._stderr = bytearray(rest)
             line = raw.decode("utf-8", "replace").strip()
             if not line:
