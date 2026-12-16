@@ -1,0 +1,106 @@
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from PySide6.QtCore import QObject, QProcess, Signal
+
+
+class RadioBackend(QObject):
+    status = Signal(dict)
+    log = Signal(str)
+    error = Signal(str)
+    finished = Signal(int)
+    frame = Signal(bytes, int, int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.process = QProcess(self)
+        self.process.setProcessChannelMode(QProcess.ProcessChannelMode.SeparateChannels)
+        self.process.readyReadStandardError.connect(self._read_stderr)
+        self.process.readyReadStandardOutput.connect(self._read_stdout)
+        self.process.errorOccurred.connect(lambda e: self.error.emit(self.process.errorString()))
+        self.process.finished.connect(self._finished)
+        self._stderr = bytearray()
+        self._stdout = bytearray()
+        self._width = 0
+        self._height = 0
+        self._last_status = {}
+
+    @property
+    def running(self) -> bool:
+        return self.process.state() != QProcess.ProcessState.NotRunning
+
+    def start(self, executable: str, mode: str, frequency: float = 5769.0,
+              system: str = "analog", antennas: str = "1", gain: str = "auto"):
+        if self.running:
+            self.stop()
+        exe = Path(executable).expanduser()
+        if not exe.is_file():
+            self.error.emit(f"Не найден радиобэкенд: {exe}")
+            return
+        args = ["--antennas", antennas, "--gain", gain, "--frames", "--strips"]
+        if mode == "scan":
+            args += ["--scan", system]
+        else:
+            args += ["--watch", f"{frequency:.3f}", "--kind", system]
+        self._stderr.clear()
+        self._stdout.clear()
+        self._width = self._height = 0
+        self.process.start(str(exe), args)
+        if not self.process.waitForStarted(4000):
+            self.error.emit(self.process.errorString())
+
+    def stop(self):
+        if not self.running:
+            return
+        self.process.terminate()
+        if not self.process.waitForFinished(1800):
+            self.process.kill()
+
+    def _read_stderr(self):
+        self._stderr.extend(bytes(self.process.readAllStandardError()))
+        while b"\\n" in self._stderr:
+            raw, _, rest = self._stderr.partition(b"\\n")
+            self._stderr = bytearray(rest)
+            line = raw.decode("utf-8", "replace").strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+                self._last_status = obj
+                self._update_dimensions(obj)
+                self.status.emit(obj)
+            except json.JSONDecodeError:
+                self.log.emit(line)
+
+    def _update_dimensions(self, obj: dict):
+        candidates = [obj.get("video"), obj.get("analog"), obj.get("hdz"), obj.get("watch")]
+        for item in candidates:
+            if not isinstance(item, dict):
+                continue
+            w = item.get("width") or item.get("video_width")
+            h = item.get("height") or item.get("video_height")
+            if w and h and 160 <= int(w) <= 4096 and 120 <= int(h) <= 2160:
+                self._width, self._height = int(w), int(h)
+                return
+        # Known native decoder output sizes. Use the active system to disambiguate when status has no dimensions.
+        if obj.get("watch_kind") == "analog":
+            self._width, self._height = 720, 484
+        elif obj.get("watch_kind") == "hdz":
+            self._width, self._height = 960, 720
+
+    def _read_stdout(self):
+        self._stdout.extend(bytes(self.process.readAllStandardOutput()))
+        if not self._width or not self._height:
+            return
+        size = self._width * self._height * 4
+        if size <= 0 or size > 24_000_000:
+            return
+        while len(self._stdout) >= size:
+            data = bytes(self._stdout[:size])
+            del self._stdout[:size]
+            self.frame.emit(data, self._width, self._height)
+
+    def _finished(self, code, _exit_status):
+        self.finished.emit(int(code))
