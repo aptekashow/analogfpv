@@ -98,7 +98,12 @@ class RadioBackend(QObject):
                 self.log.emit(line)
 
     def _update_dimensions(self, obj: dict):
-        candidates = [obj.get("video"), obj.get("analog"), obj.get("hdz"), obj.get("watch")]
+        # The native status JSON reports watch_kind at the top level. The raw
+        # stdout stream has no per-frame header, so dimensions must match that
+        # decoder mode before bytes can safely be split into frames.
+        if str(obj.get("mode", "")).lower() != "watch":
+            return
+        candidates = [obj.get("video"), obj.get("analog"), obj.get("hdz")]
         width, height = 0, 0
         for item in candidates:
             if not isinstance(item, dict):
@@ -108,16 +113,13 @@ class RadioBackend(QObject):
             if w and h and 160 <= int(w) <= 4096 and 120 <= int(h) <= 2160:
                 width, height = int(w), int(h)
                 break
-        # Native output modes documented by the decoder. HDZero mode is explicitly reported in hdz_format.
-        kind = str(obj.get("watch_kind") or "").lower()
+        kind = str(obj.get("watch_kind") or (obj.get("watch") or {}).get("kind") or "").lower()
         if not width and "analog" in kind:
             width, height = 720, 484
         elif not width and ("hdz" in kind or "hdzero" in kind):
             fmt = str(obj.get("hdz_format") or "").lower()
-            if "1080" in fmt:
-                width, height = 1440, 1080
-            elif "540" in fmt:
-                width, height = 720, 536
+            if "540" in fmt:
+                width, height = 720, 540
             else:
                 width, height = 960, 720
         if width and height and (width, height) != (self._width, self._height):
