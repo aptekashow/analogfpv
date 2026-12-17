@@ -119,4 +119,75 @@ module.exports = function addTuningControls(root) {
  lc = lc.replace(measureAnchor, measureReplacement);
  fs.writeFileSync(levelsSource, lc);
 
+
+ // Tinkerglass picture.c: temporal motion-adaptive blending and recovery of completely lost lines.
+ const videoSource = path.join(path.resolve(root), 'native', 'dsp', 'video.cpp');
+ let vd = fs.readFileSync(videoSource, 'utf8');
+ const fieldAnchor = '  std::vector<uint8_t> fieldA, fieldB, frame;';
+ if (!vd.includes(fieldAnchor)) throw new Error('Tinkerglass picture: missing field buffers');
+ vd = vd.replace(fieldAnchor, fieldAnchor + '\n  std::vector<uint8_t> historyA, historyB;\n  std::vector<uint8_t> row_noise, heldA, heldB;\n  std::vector<int16_t> temporal_diff;\n  bool historyA_valid = false, historyB_valid = false, picture_burst = false;\n  int torn_ema = 0;');
+ const resizeAnchor = '    fieldB = fieldA;\n    frame.assign(static_cast<size_t>(o.width) * s.window.frame_lines() * 4, 0);';
+ if (!vd.includes(resizeAnchor)) throw new Error('Tinkerglass picture: missing field allocation');
+ vd = vd.replace(resizeAnchor, '    fieldB = fieldA;\n    historyA.assign(fieldA.size(), 0); historyB.assign(fieldB.size(), 0);\n    row_noise.assign(static_cast<size_t>(s.window.lines), 0);\n    heldA.assign(static_cast<size_t>(s.window.lines), 0); heldB.assign(static_cast<size_t>(s.window.lines), 0);\n    temporal_diff.assign(static_cast<size_t>(o.width), 0);\n    historyA_valid = historyB_valid = picture_burst = false; torn_ema = 0;\n    frame.assign(static_cast<size_t>(o.width) * s.window.frame_lines() * 4, 0);');
+ const renderAnchor = '    const bool picture = in_picture(l.k);\n    if (picture && locked && !own && !hold.holding()) levels.measure(R, ls);';
+ if (!vd.includes(renderAnchor)) throw new Error('Tinkerglass picture: missing render_line insertion point');
+ vd = vd.replace(renderAnchor, '    const bool picture = in_picture(l.k);\n    if (picture) row_noise[static_cast<size_t>(l.k)] = static_cast<uint8_t>(line_noise(ls));\n    if (picture && locked && !own && !hold.holding()) levels.measure(R, ls);');
+ const helperAnchor = '  // Row k of the field being built, as pixels.\n  uint32_t *field_row(int64_t k) {';
+ if (!vd.includes(helperAnchor)) throw new Error('Tinkerglass picture: missing field_row helper');
+ const helpers = [
+'  // Longest run of 64-sample chunks containing at least three quarter-turn FM excursions.',
+'  int line_noise(double ls) const {',
+'    const double from = ls + std_->window.start_us * 1e-6 * fs;',
+'    const int count = static_cast<int>(std_->window.width_us * 1e-6 * fs);',
+'    const int64_t i0 = static_cast<int64_t>(std::llround(from));',
+'    if (count < 64 || !R.has(i0, i0 + count - 1)) return 0;',
+'    const float limit = static_cast<float>(fs / 4.0e6);',
+'    int run = 0, longest = 0;',
+'    for (int i = 0; i + 64 <= count; i += 64) {',
+'      int hits = 0;',
+'      for (int j = 0; j < 64; ++j) if (std::fabs(R.luma[static_cast<size_t>(i0 + i + j) & R.mask]) > limit) ++hits;',
+'      run = hits >= 3 ? run + 1 : 0;',
+'      longest = std::max(longest, run);',
+'    }',
+'    return longest;',
+'  }',
+'',
+'  // Hold completely lost rows and blend still detail with the previous same-parity field.',
+'  void calm_row(int64_t k) {',
+'    const size_t row_bytes = static_cast<size_t>(o.width) * 4;',
+'    uint8_t *current = reinterpret_cast<uint8_t *>(field_row(k));',
+'    const bool upper = cur_field == 1;',
+'    std::vector<uint8_t> &history = upper ? historyB : historyA;',
+'    std::vector<uint8_t> &held = upper ? heldB : heldA;',
+'    bool &valid = upper ? historyB_valid : historyA_valid;',
+'    uint8_t *old = history.data() + static_cast<size_t>(k) * row_bytes;',
+'    const int n = row_noise[static_cast<size_t>(k)];',
+'    const bool torn = n >= (picture_burst ? 3 : 5);',
+'    const bool after = picture_burst;',
+'    picture_burst = torn;',
+'    torn_ema += (torn ? 256 : 0) - (torn_ema >> 8);',
+'    if (valid && (torn || after) && held[static_cast<size_t>(k)] < 2 && (torn_ema < 32 * 256 || n >= 15)) {',
+'      ++held[static_cast<size_t>(k)]; std::memcpy(current, old, row_bytes); return;',
+'    }',
+'    if (!torn) held[static_cast<size_t>(k)] = 0;',
+'    if (valid) for (int c = 0; c < 3; ++c) {',
+'      for (int x = 0; x < o.width; ++x) temporal_diff[static_cast<size_t>(x)] = static_cast<int16_t>(old[4*x+c]) - current[4*x+c];',
+'      for (int x = 0; x < o.width; ++x) {',
+'        const int e0=temporal_diff[x], e1=temporal_diff[x>0?x-1:0], e2=temporal_diff[std::min(x+1,o.width-1)], e3=temporal_diff[x>1?x-2:0], e4=temporal_diff[std::min(x+2,o.width-1)];',
+'        const int weight=std::min(160,std::max(0,(96-std::abs(2*e0+2*(e1+e2)+e3+e4))*4));',
+'        current[4*x+c]=static_cast<uint8_t>(std::clamp(static_cast<int>(current[4*x+c])+((e0*weight+128)>>8),0,255));',
+'      }',
+'    }',
+'    std::memcpy(old,current,row_bytes); valid=true;',
+'  }',
+''].join('\n');
+ vd = vd.replace(helperAnchor, helpers + '\n' + helperAnchor);
+ const rowAnchor = '  void row_drawn(int64_t k) {\n    // the newest sample it was drawn from is the newest taken: that far before the end of the block in hand';
+ if (!vd.includes(rowAnchor)) throw new Error('Tinkerglass picture: missing row_drawn insertion point');
+ vd = vd.replace(rowAnchor, '  void row_drawn(int64_t k) {\n    calm_row(k);\n    // the newest sample it was drawn from is the newest taken: that far before the end of the block in hand');
+ const restartAnchor = '    noise.restart();\n    snr_now = 0;';
+ if (!vd.includes(restartAnchor)) throw new Error('Tinkerglass picture: missing restart reset point');
+ vd = vd.replace(restartAnchor, '    noise.restart();\n    picture_burst = false; torn_ema = 0;\n    std::fill(heldA.begin(), heldA.end(), 0); std::fill(heldB.begin(), heldB.end(), 0);\n    snr_now = 0;');
+ fs.writeFileSync(videoSource, vd);
+
 };
