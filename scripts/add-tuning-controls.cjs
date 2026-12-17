@@ -209,4 +209,28 @@ vd = vd.replace(fieldEndAnchor, '    if (cur_field == 0) historyA_valid = true;\
  vd = vd.replace(restartAnchor, '    noise.restart();\n    picture_burst = false; torn_ema = 0;\n    std::fill(heldA.begin(), heldA.end(), 0); std::fill(heldB.begin(), heldB.end(), 0);\n    snr_now = 0;');
  fs.writeFileSync(videoSource, vd);
 
+ // Expose Kepyur's upstream Blind Spot Repair: undo the RTL8812BU receiver's DC-blocking filter in IQ.
+ // This targets adapter-generated DC stripes before FM demodulation, not horizontal artifacts in rendered RGB.
+ edit('src/lib/prefs.js', [
+  ["    set comb(v) { write('comb', !!v); },", "    set comb(v) { write('comb', !!v); },\n    get repair() { return bool('repair', true); },\n    set repair(v) { write('repair', !!v); },", "blind spot repair preference"]
+ ]);
+ edit('src/lib/app.svelte.js', [
+  ["settings: { comb: prefs.comb, diversity: prefs.diversity, readout: prefs.readout, readoutPos: prefs.readoutPos },",
+   "settings: { comb: prefs.comb, repair: prefs.repair, diversity: prefs.diversity, readout: prefs.readout, readoutPos: prefs.readoutPos },", "repair settings state"],
+  ["      await cmd(\`comb \${prefs.comb ? 1 : 0}\`);",
+   "      await cmd(\`comb \${prefs.comb ? 1 : 0}\`);\n      await cmd(\`repair \${prefs.repair ? 1 : 0}\`);", "repair on connect"],
+  ["    if (key === 'comb') await cmd(\`comb \${v ? 1 : 0}\`);",
+   "    if (key === 'comb') await cmd(\`comb \${v ? 1 : 0}\`);\n    else if (key === 'repair') { await cmd(\`repair \${v ? 1 : 0}\`); return; }", "repair live preference"]
+ ]);
+ edit('src/SettingsScreen.svelte', [
+  ["      <div class=\"row\">\n        <div class=\"col\"><div class=\"head\"><b>Diversity</b>",
+   "      <div class=\"row\">\n        <div class=\"col\"><div class=\"head\"><b>DC stripe correction</b></div>\n          <p>Compensates the receiver's internal DC filter before video decoding. Turn it off temporarily to compare if horizontal interference remains.</p></div>\n        <Toggle label=\"Blind Spot Repair\" checked={app.settings.repair} onchange={(v) => app.setPref('repair', v)} />\n      </div>\n      <div class=\"row\">\n        <div class=\"col\"><div class=\"head\"><b>Diversity</b>", "repair toggle UI"]
+ ]);
+ const native = path.join(path.resolve(root), 'web', 'kepyur_web.cpp');
+ let cpp = fs.readFileSync(native, 'utf8');
+ const commandAnchor = '    } else if (op == "comb") {';
+ if (!cpp.includes(commandAnchor)) throw new Error('Blind Spot Repair: missing native command insertion point');
+ cpp = cpp.replace(commandAnchor, '    } else if (op == "repair") {\n      int on = 1;\n      if (!args(on)) return;\n      g_radio->set_blind_spot_repair(on != 0);\n      reply(op, true, on ? "on" : "off");\n    } else if (op == "comb") {');
+ fs.writeFileSync(native, cpp);
+
 };
