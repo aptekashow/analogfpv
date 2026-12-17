@@ -215,8 +215,8 @@ vd = vd.replace(fieldEndAnchor, '    if (cur_field == 0) historyA_valid = true;\
   ["    set comb(v) { write('comb', !!v); },", "    set comb(v) { write('comb', !!v); },\n    get repair() { return bool('repair', true); },\n    set repair(v) { write('repair', !!v); },", "blind spot repair preference"]
  ]);
  edit('src/lib/app.svelte.js', [
-  ["settings: { comb: prefs.comb, diversity: prefs.diversity, readout: prefs.readout, readoutPos: prefs.readoutPos },",
-   "settings: { comb: prefs.comb, repair: prefs.repair, diversity: prefs.diversity, readout: prefs.readout, readoutPos: prefs.readoutPos },", "repair settings state"],
+  ["settings: { comb: prefs.comb, diversity: prefs.diversity, gain: prefs.gain, strips: prefs.strips, readout: prefs.readout, readoutPos: prefs.readoutPos },",
+   "settings: { comb: prefs.comb, repair: prefs.repair, diversity: prefs.diversity, gain: prefs.gain, strips: prefs.strips, readout: prefs.readout, readoutPos: prefs.readoutPos },", "repair settings state"],
   ["      await cmd(\`comb \${prefs.comb ? 1 : 0}\`);",
    "      await cmd(\`comb \${prefs.comb ? 1 : 0}\`);\n      await cmd(\`repair \${prefs.repair ? 1 : 0}\`);", "repair on connect"],
   ["    if (key === 'comb') await cmd(\`comb \${v ? 1 : 0}\`);",
