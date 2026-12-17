@@ -86,4 +86,37 @@ module.exports = function addTuningControls(root) {
  vs = vs.replace(decodeAnchor, decodeReplacement);
  fs.writeFileSync(dspSource, vs);
 
+
+ // Port Tinkerglass steady_black: porch clicks/noisy lines must not move the whole picture's black level.
+ // Kepyur measures blanking per locked line; keep a slowly adapting reference and limit single-line jumps.
+ const levelsHeader = path.join(path.resolve(root), 'native', 'dsp', 'sync_levels.h');
+ let lh = fs.readFileSync(levelsHeader, 'utf8');
+ const levelsAnchor = '  bool _follow;\n';
+ if (!lh.includes(levelsAnchor)) throw new Error('Tinkerglass steady black: missing SyncLevels follow flag');
+ lh = lh.replace(levelsAnchor, levelsAnchor + '  float _blank_ref = 0.f;\n  unsigned _blank_n = 0;\n');
+ fs.writeFileSync(levelsHeader, lh);
+
+ const levelsSource = path.join(path.resolve(root), 'native', 'dsp', 'sync_levels.cpp');
+ let lc = fs.readFileSync(levelsSource, 'utf8');
+ const measureAnchor = '  const float et = t - tip, eb = b - blank, e = 0.5f * (et + eb);\n';
+ const measureReplacement = `  // steady_black: average the first 16 valid porch readings, then let the reference move
+  // slowly and by no more than 15% of sync depth per line. A one-line click cannot
+  // lift or crush the entire picture; gradual camera/AGC movement still follows.
+  const float depth = blank - tip;
+  if (_blank_n < 16) {
+    ++_blank_n;
+    _blank_ref += (b - _blank_ref) / static_cast<float>(_blank_n);
+  } else {
+    const float delta = b - _blank_ref;
+    const float limit = 0.15f * depth;
+    const float bounded = std::clamp(delta, -limit, limit);
+    _blank_ref += 0.125f * bounded;
+  }
+  b = _blank_ref;
+  const float et = t - tip, eb = b - blank, e = 0.5f * (et + eb);
+`;
+ if (!lc.includes(measureAnchor)) throw new Error('Tinkerglass steady black: missing SyncLevels::measure anchor');
+ lc = lc.replace(measureAnchor, measureReplacement);
+ fs.writeFileSync(levelsSource, lc);
+
 };
