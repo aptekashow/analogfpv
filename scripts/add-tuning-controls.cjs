@@ -231,4 +231,16 @@ vd = vd.replace(fieldEndAnchor, '    if (cur_field == 0) historyA_valid = true;\
  cpp = cpp.replace(commandAnchor, '    } else if (op == "repair") {\n      int on = 1;\n      if (!args(on)) return;\n      g_radio->set_blind_spot_repair(on != 0);\n      reply(op, true, on ? "on" : "off");\n    } else if (op == "comb") {');
  fs.writeFileSync(native, cpp);
 
+ // RF centre-frequency trim. Keep the selected channel as the zero point and let the pilot
+ // sweep a small offset around it; every change retunes the radio, not the rendered picture.
+ edit('src/lib/app.svelte.js', [
+  ["let watchingHz = 0, watchingKind = ANALOG;", "let watchingHz = 0, watchBaseHz = 0, watchingKind = ANALOG;", "RF trim state"],
+  ["connect, retry, pick, scanFor, stopScan, setPref, startUsbTest, details, logLines: () => log,", "connect, retry, pick, tuneOffset, scanFor, stopScan, setPref, startUsbTest, details, logLines: () => log,", "RF trim action"],
+  ["    watch(t.hz, t.kind);\n    watchingHz = t.hz; watchingKind = t.kind;", "    watchBaseHz = watchingHz = t.hz; watchingKind = t.kind;", "RF trim channel base"],
+  ["  // no preference: from the start panel nothing is watched; on Rescan the radio keeps what is watched", "  function tuneOffset(deltaHz) {\n    if (app.state !== AppState.RUNNING || !watchBaseHz) return;\n    watchingHz = Math.max(watchBaseHz - 2000000, Math.min(watchBaseHz + 2000000, watchingHz + deltaHz));\n    watch(watchingHz, watchingKind);\n    remember({ hz: watchingHz, kind: watchingKind });\n  }\n\n  // no preference: from the start panel nothing is watched; on Rescan the radio keeps what is watched", "RF trim function"]
+ ]);
+ edit('src/SettingsScreen.svelte', [
+  ["      <p class=\"sub foot\">If the readout shows dropped frames, turn these off first.</p>", "      <div class=\"row\">\n        <div class=\"col\"><div class=\"head\"><b>RF fine tune</b></div>\n          <p>Moves the receiver's tuning frequency around the selected channel by up to ±2 MHz. This changes RF tuning, not the picture. Use Center to return to the channel frequency.</p></div>\n        <div class=\"btns\">\n          <Button label=\"−1 MHz\" small onclick={() => app.tuneOffset(-1000000)} />\n          <Button label=\"−250 kHz\" small onclick={() => app.tuneOffset(-250000)} />\n          <Button label=\"Center\" small onclick={() => app.tuneOffset(-2000000)} />\n          <Button label=\"+250 kHz\" small onclick={() => app.tuneOffset(250000)} />\n          <Button label=\"+1 MHz\" small onclick={() => app.tuneOffset(1000000)} />\n        </div>\n      </div>\n      <p class=\"sub foot\">If the readout shows dropped frames, turn these off first.</p>", "RF trim controls"]
+ ]);
+
 };
