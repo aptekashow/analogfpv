@@ -226,8 +226,6 @@ vd = vd.replace(fieldEndAnchor, '    if (cur_field == 0) historyA_valid = true;\
   ["      <div class=\"row\">\n        <div class=\"col\"><div class=\"head\"><b>Diversity</b>",
    "      <div class=\"row\">\n        <div class=\"col\"><div class=\"head\"><b>DC stripe correction</b></div>\n          <p>Compensates the receiver's internal DC filter before video decoding. Turn it off temporarily to compare if horizontal interference remains.</p></div>\n        <Toggle label=\"Blind Spot Repair\" checked={app.settings.repair} onchange={(v) => app.setPref('repair', v)} />\n      </div>\n      <div class=\"row\">\n        <div class=\"col\"><div class=\"head\"><b>Diversity</b>", "repair toggle UI"]
  ]);
- const native = path.join(path.resolve(root), 'web', 'kepyur_web.cpp');
- let cpp = fs.readFileSync(native, 'utf8');
  const commandAnchor = '    } else if (op == "comb") {';
  if (!cpp.includes(commandAnchor)) throw new Error('Blind Spot Repair: missing native command insertion point');
  cpp = cpp.replace(commandAnchor, '    } else if (op == "repair") {\n      int on = 1;\n      if (!args(on)) return;\n      g_radio->set_blind_spot_repair(on != 0);\n      reply(op, true, on ? "on" : "off");\n    } else if (op == "comb") {');
