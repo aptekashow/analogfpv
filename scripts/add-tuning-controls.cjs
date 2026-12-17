@@ -203,7 +203,7 @@ vd = vd.replace(fieldEndAnchor, '    if (cur_field == 0) historyA_valid = true;\
     }
   }
 `;
- vd = vd.replace(bandAnchor, bandCode + '\\n  void field_done() { suppress_horizontal_bands(); put_part(std_->window.frame_lines()); }');
+ vd = vd.replace(bandAnchor, bandCode + '\n  void field_done() { suppress_horizontal_bands(); put_part(std_->window.frame_lines()); }');
  const restartAnchor = '    noise.restart();\n    snr_now = 0;';
  if (!vd.includes(restartAnchor)) throw new Error('Tinkerglass picture: missing restart reset point');
  vd = vd.replace(restartAnchor, '    noise.restart();\n    picture_burst = false; torn_ema = 0;\n    std::fill(heldA.begin(), heldA.end(), 0); std::fill(heldB.begin(), heldB.end(), 0);\n    snr_now = 0;');
