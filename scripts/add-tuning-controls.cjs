@@ -162,6 +162,48 @@ vd = vd.replace(fieldEndAnchor, '    if (cur_field == 0) historyA_valid = true;\
  const rowAnchor = '  void row_drawn(int64_t k) {\n    // the newest sample it was drawn from is the newest taken: that far before the end of the block in hand';
  if (!vd.includes(rowAnchor)) throw new Error('Tinkerglass picture: missing row_drawn insertion point');
  vd = vd.replace(rowAnchor, '  void row_drawn(int64_t k) {\n    calm_row(k);\n    // the newest sample it was drawn from is the newest taken: that far before the end of the block in hand');
+ const bandAnchor = '  void field_done() { put_part(std_->window.frame_lines()); }';
+ if (!vd.includes(bandAnchor)) throw new Error('Horizontal band filter: missing field_done insertion point');
+ const bandCode = `  // Detect and remove a row-wide luminance offset that is inconsistent with nearby scanlines.
+  // A real horizontal RF/video interference stripe shifts most pixels in one row together;
+  // ordinary scene detail does not. The correction is gated by both magnitude and pixel consensus.
+  void suppress_horizontal_bands() {
+    const int W = o.width, H = std_->window.lines;
+    if (W < 64 || H < 9) return;
+    std::vector<uint8_t> &field = cur_field == 0 ? fieldA : fieldB;
+    std::vector<int16_t> delta(static_cast<size_t>(W));
+    std::vector<int16_t> sorted(static_cast<size_t>(W));
+    auto lum = [&](int y, int x) {
+      const uint8_t *p = field.data() + (static_cast<size_t>(y) * W + x) * 4;
+      return (77 * p[0] + 150 * p[1] + 29 * p[2]) >> 8;
+    };
+    for (int y = 4; y < H - 4; ++y) {
+      int positive = 0, negative = 0;
+      for (int x = 0; x < W; ++x) {
+        int n[4] = {lum(y-2,x), lum(y-1,x), lum(y+1,x), lum(y+2,x)};
+        std::sort(n, n+4);
+        const int ref = (n[1] + n[2]) / 2;
+        delta[static_cast<size_t>(x)] = static_cast<int16_t>(lum(y,x) - ref);
+        sorted[static_cast<size_t>(x)] = delta[static_cast<size_t>(x)];
+      }
+      auto mid = sorted.begin() + W/2;
+      std::nth_element(sorted.begin(), mid, sorted.end());
+      const int bias = *mid;
+      if (bias >= 0) positive = 0; else negative = 0;
+      if (std::abs(bias) < 14) continue;
+      int coherent = 0;
+      for (int x = 0; x < W; ++x)
+        if (std::abs(static_cast<int>(delta[static_cast<size_t>(x)]) - bias) <= 7) ++coherent;
+      if (coherent < W * 72 / 100) continue;
+      // Correct only 80%: leave a little of any genuine horizontal scene edge.
+      const int correction = bias * 4 / 5;
+      uint8_t *row = field.data() + static_cast<size_t>(y) * W * 4;
+      for (int x = 0; x < W; ++x) for (int c = 0; c < 3; ++c)
+        row[4*x+c] = static_cast<uint8_t>(std::clamp(static_cast<int>(row[4*x+c]) - correction, 0, 255));
+    }
+  }
+`;
+ vd = vd.replace(bandAnchor, bandCode + '\\n  void field_done() { suppress_horizontal_bands(); put_part(std_->window.frame_lines()); }');
  const restartAnchor = '    noise.restart();\n    snr_now = 0;';
  if (!vd.includes(restartAnchor)) throw new Error('Tinkerglass picture: missing restart reset point');
  vd = vd.replace(restartAnchor, '    noise.restart();\n    picture_burst = false; torn_ema = 0;\n    std::fill(heldA.begin(), heldA.end(), 0); std::fill(heldB.begin(), heldB.end(), 0);\n    snr_now = 0;');
