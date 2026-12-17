@@ -46,42 +46,13 @@ module.exports = function addTuningControls(root) {
  let vh = fs.readFileSync(dspHeader, 'utf8');
  const vhAnchor = '  std::vector<float> _dbuf;';
  if (!vh.includes(vhAnchor)) throw new Error('Tinkerglass DSP: missing FrontEnd sample buffer');
- vh = vh.replace(vhAnchor, vhAnchor + '\n  // One-sample look-ahead state for phase-impulse suppression.\n  float _phase_impulse_pending = 0.f;\n  float _phase_impulse_e = 0.f;\n  bool _phase_impulse_have = false;');
+ vh = vh.replace(vhAnchor, vhAnchor + '\n  // Tinkerglass single-sample despiker state.\n  float _spike_pending = 0.f;\n  float _spike_prev = 0.f;\n  bool _spike_have = false;');
  fs.writeFileSync(dspHeader, vh);
 
  const dspSource = path.join(path.resolve(root), 'native', 'dsp', 'video.cpp');
  let vs = fs.readFileSync(dspSource, 'utf8');
  const decodeAnchor = '  _dec->push_block(d.data(), d.size(), t_end);';
- const decodeReplacement = `  // Tinkerglass-style phase-impulse filter. A one-sample phase kick produces two
-  // adjacent discriminator samples of opposite sign. Correct only those pairs; real
-  // monotonic video edges are left alone. Threshold: 24/256 turn at this sample rate.
-  std::vector<float> phase_filtered;
-  const float *phase_data = d.data();
-  size_t phase_count = d.size();
-  if (phase_count) {
-    phase_filtered.reserve(phase_count);
-    const float threshold = (24.f / 256.f) * static_cast<float>(_fs_out / 1e6);
-    const auto impulse = [threshold](float a, float b) -> float {
-      return ((a < 0.f) != (b < 0.f) && (a <= -threshold || a >= threshold) &&
-              (b <= -threshold || b >= threshold)) ? 0.5f * (b - a) : 0.f;
-    };
-    size_t i = 0;
-    if (_phase_impulse_have) {
-      const float e = impulse(_phase_impulse_pending, d[0]);
-      phase_filtered.push_back(_phase_impulse_pending + e - _phase_impulse_e);
-      _phase_impulse_e = e;
-    }
-    for (; i + 1 < phase_count; ++i) {
-      const float e = impulse(d[i], d[i + 1]);
-      phase_filtered.push_back(d[i] + e - _phase_impulse_e);
-      _phase_impulse_e = e;
-    }
-    _phase_impulse_pending = d[phase_count - 1];
-    _phase_impulse_have = true;
-    phase_data = phase_filtered.data();
-    phase_count = phase_filtered.size();
-  }
-  if (phase_count) _dec->push_block(phase_data, phase_count, t_end);`;
+ const decodeReplacement = `  // Tinkerglass single-sample click filter: an isolated FM excursion outside both neighbours is replaced by their mean.\n  std::vector<float> filtered;\n  const float *data = d.data();\n  size_t count = d.size();\n  if (count) {\n    filtered.reserve(count);\n    const float threshold = 1.3f * static_cast<float>(_fs_out / 1e6) / 6.28318530718f;\n    const auto hit = [threshold](float l, float x, float r) { const float lo = std::min(l,r), hi = std::max(l,r); return x-hi > threshold || lo-x > threshold; };\n    if (_spike_have) filtered.push_back(hit(_spike_prev,_spike_pending,d[0]) ? 0.5f*(_spike_prev+d[0]) : _spike_pending);\n    for (size_t i=0; i+1<count; ++i) { const float l=i?d[i-1]:(_spike_have?_spike_pending:d[i]); const float x=d[i]; filtered.push_back((_spike_have||i) && hit(l,x,d[i+1]) ? 0.5f*(l+d[i+1]) : x); }\n    _spike_prev = count>1 ? d[count-2] : (_spike_have?_spike_pending:d[0]);\n    _spike_pending=d[count-1]; _spike_have=true; data=filtered.data(); count=filtered.size();\n  }\n  if (count) _dec->push_block(data,count,t_end);`;
  if (!vs.includes(decodeAnchor)) throw new Error('Tinkerglass DSP: missing FrontEnd decode insertion point');
  vs = vs.replace(decodeAnchor, decodeReplacement);
  fs.writeFileSync(dspSource, vs);
