@@ -236,7 +236,7 @@ vd = vd.replace(fieldEndAnchor, '    if (cur_field == 0) historyA_valid = true;\
  edit('src/lib/app.svelte.js', [
   ["let watchingHz = 0, watchingKind = ANALOG;", "let watchingHz = 0, watchBaseHz = 0, watchingKind = ANALOG;", "RF trim state"],
   ["connect, retry, pick, scanFor, stopScan, setPref, startUsbTest, details, logLines: () => log,", "connect, retry, pick, tuneOffset, scanFor, stopScan, setPref, startUsbTest, details, logLines: () => log,", "RF trim action"],
-  ["    watch(t.hz, t.kind);\n    watchingHz = t.hz; watchingKind = t.kind;", "    watchBaseHz = watchingHz = t.hz; watchingKind = t.kind;", "RF trim channel base"],
+  ["    watch(t.hz, t.kind);\n    watchingHz = t.hz; watchingKind = t.kind;", "    watch(t.hz, t.kind);\\n    watchBaseHz = watchingHz = t.hz; watchingKind = t.kind;", "RF trim channel base"],
   ["  // no preference: from the start panel nothing is watched; on Rescan the radio keeps what is watched", "  function tuneOffset(deltaHz) {\n    if (app.state !== AppState.RUNNING || !watchBaseHz) return;\n    watchingHz = deltaHz === 0 ? watchBaseHz : Math.max(watchBaseHz - 2000000, Math.min(watchBaseHz + 2000000, watchingHz + deltaHz));\n    watch(watchingHz, watchingKind);\n    remember({ hz: watchingHz, kind: watchingKind });\n  }\n\n  // no preference: from the start panel nothing is watched; on Rescan the radio keeps what is watched", "RF trim function"]
  ]);
  edit('src/SettingsScreen.svelte', [
