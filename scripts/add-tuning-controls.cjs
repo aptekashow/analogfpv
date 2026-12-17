@@ -1,3 +1,37 @@
+ // Expose the actual IQ-domain DC-filter compensation time constant.
+ // This changes complex I/Q samples before FM demodulation; it does not touch RGB/video.
+ const iqHeader = path.join(path.resolve(root), 'native', 'radio', 'blind_spot_repair.h');
+ let iqh = fs.readFileSync(iqHeader, 'utf8');
+ const iqhAnchor = '  void set_allowed(bool on) { _allowed.store(on, std::memory_order_relaxed); }';
+ if (!iqh.includes(iqhAnchor)) throw new Error('IQ tuning: missing BlindSpotRepair settings anchor');
+ iqh = iqh.replace(iqhAnchor, iqhAnchor + '\n  void set_tau_us(double us) { for (auto &d : _path) d.set_tau(us * 1e-6); }\n  void set_measure(bool on) { for (auto &d : _path) d.measure(on); }');
+ fs.writeFileSync(iqHeader, iqh);
+
+ const radioHeader = path.join(path.resolve(root), 'native', 'radio', 'radio.h');
+ let rh = fs.readFileSync(radioHeader, 'utf8');
+ const rhAnchor = '  void set_blind_spot_repair(bool on) { _repair.set_wanted(on); }';
+ if (!rh.includes(rhAnchor)) throw new Error('IQ tuning: missing Radio repair API anchor');
+ rh = rh.replace(rhAnchor, rhAnchor + '\n  void set_iq_tau_us(double us) { _repair.set_tau_us(us); }\n  void set_iq_auto(bool on) { _repair.set_measure(on); }');
+ fs.writeFileSync(radioHeader, rh);
+
+ // Native command interface.
+ cpp = fs.readFileSync(native, 'utf8');
+ const iqCommandAnchor = '    } else if (op == "repair") {';
+ if (!cpp.includes(iqCommandAnchor)) throw new Error('IQ tuning: missing repair command anchor');
+ cpp = cpp.replace(iqCommandAnchor, '    } else if (op == "iqtau") {\n      double us = 5.6;\n      if (!args(us)) return;\n      if (us < 2.5 || us > 12.0) { reply(op, false, "IQ time constant must be 2.5..12 us"); return; }\n      g_radio->set_iq_tau_us(us);\n      reply(op, true, std::to_string(us));\n    } else if (op == "iqauto") {\n      int on = 1;\n      if (!args(on)) return;\n      g_radio->set_iq_auto(on != 0);\n      reply(op, true, on ? "auto" : "manual");\n    } else if (op == "repair") {');
+ fs.writeFileSync(native, cpp);
+
+ edit('src/lib/prefs.js', [
+  ["    get repair() { return bool('repair', true); },", "    get repair() { return bool('repair', true); },\n    get iqTau() { const v = read('iqTau'); return typeof v === 'number' && v >= 2.5 && v <= 12 ? v : 5.6; },\n    set iqTau(v) { write('iqTau', v); },\n    get iqAuto() { return bool('iqAuto', true); },\n    set iqAuto(v) { write('iqAuto', !!v); },", "IQ preferences"]
+ ]);
+ edit('src/lib/app.svelte.js', [
+  ["settings: { comb: prefs.comb, repair: prefs.repair,", "settings: { comb: prefs.comb, iqTau: prefs.iqTau, iqAuto: prefs.iqAuto, repair: prefs.repair,", "IQ settings state"],
+  ["      await cmd(`repair ${prefs.repair ? 1 : 0}`);", "      await cmd(`repair ${prefs.repair ? 1 : 0}`);\n      await cmd(`iqtau ${prefs.iqTau}`);\n      await cmd(`iqauto ${prefs.iqAuto ? 1 : 0}`);", "IQ settings on connect"],
+  ["    else if (key === 'repair') { await cmd(`repair ${v ? 1 : 0}`); return; }", "    else if (key === 'repair') { await cmd(`repair ${v ? 1 : 0}`); return; }\n    else if (key === 'iqTau') { await cmd(`iqtau ${v}`); return; }\n    else if (key === 'iqAuto') { await cmd(`iqauto ${v ? 1 : 0}`); return; }", "IQ live settings"]
+ ]);
+ edit('src/SettingsScreen.svelte', [
+  ["      <div class=\"row\">\n        <div class=\"col\"><div class=\"head\"><b>Diversity</b>", "      <div class=\"row\">\n        <div class=\"col\"><div class=\"head\"><b>IQ DC compensation</b></div>\n          <p>Adjusts compensation of the receiver's DC-blocking filter directly in complex I/Q, before FM demodulation. Auto measures the adapter; switch it off to set the time constant manually.</p>\n          <div class=\"gainline\"><Toggle label=\"Automatic IQ calibration\" checked={app.settings.iqAuto} onchange={(v) => app.setPref('iqAuto', v)} />\n            <span class=\"mono\">{Number(app.settings.iqTau).toFixed(1)} µs</span></div>\n          <input class=\"gain\" aria-label=\"IQ DC filter time constant\" type=\"range\" min=\"2.5\" max=\"12\" step=\"0.1\" value={app.settings.iqTau} onchange={(e) => app.setPref('iqTau', Number(e.currentTarget.value))} />\n        </div>\n      </div>\n      <div class=\"row\">\n        <div class=\"col\"><div class=\"head\"><b>Diversity</b>", "IQ compensation controls"]
+ ]);
 const fs = require('node:fs');
 const path = require('node:path');
 module.exports = function addTuningControls(root) {
@@ -41,40 +75,6 @@ module.exports = function addTuningControls(root) {
  cpp = cpp.replace(anchor, '    } else if (op == "gain") {\n      double db = kp::Radio::kGainAuto;\n      if (!args(db)) return;\n      if (db != kp::Radio::kGainAuto && (db < 0 || db > 49)) { reply(op, false, "gain must be auto (999) or 0..49 dB"); return; }\n      g_radio->set_gain(db);\n      reply(op, true, std::to_string(db));\n    } else if (op == "strips") {\n      int on = 0;\n      if (!args(on)) return;\n      g_radio->set_strips(on != 0);\n      reply(op, true, on ? "on" : "off");\n    } else if (op == "comb") {');
  fs.writeFileSync(native, cpp);
 
- // Expose the actual IQ-domain DC-filter compensation time constant.
- // This changes complex I/Q samples before FM demodulation; it does not touch RGB/video.
- const iqHeader = path.join(path.resolve(root), 'native', 'radio', 'blind_spot_repair.h');
- let iqh = fs.readFileSync(iqHeader, 'utf8');
- const iqhAnchor = '  void set_allowed(bool on) { _allowed.store(on, std::memory_order_relaxed); }';
- if (!iqh.includes(iqhAnchor)) throw new Error('IQ tuning: missing BlindSpotRepair settings anchor');
- iqh = iqh.replace(iqhAnchor, iqhAnchor + '\n  void set_tau_us(double us) { for (auto &d : _path) d.set_tau(us * 1e-6); }\n  void set_measure(bool on) { for (auto &d : _path) d.measure(on); }');
- fs.writeFileSync(iqHeader, iqh);
-
- const radioHeader = path.join(path.resolve(root), 'native', 'radio', 'radio.h');
- let rh = fs.readFileSync(radioHeader, 'utf8');
- const rhAnchor = '  void set_blind_spot_repair(bool on) { _repair.set_wanted(on); }';
- if (!rh.includes(rhAnchor)) throw new Error('IQ tuning: missing Radio repair API anchor');
- rh = rh.replace(rhAnchor, rhAnchor + '\n  void set_iq_tau_us(double us) { _repair.set_tau_us(us); }\n  void set_iq_auto(bool on) { _repair.set_measure(on); }');
- fs.writeFileSync(radioHeader, rh);
-
- // Native command interface.
- cpp = fs.readFileSync(native, 'utf8');
- const iqCommandAnchor = '    } else if (op == "repair") {';
- if (!cpp.includes(iqCommandAnchor)) throw new Error('IQ tuning: missing repair command anchor');
- cpp = cpp.replace(iqCommandAnchor, '    } else if (op == "iqtau") {\n      double us = 5.6;\n      if (!args(us)) return;\n      if (us < 2.5 || us > 12.0) { reply(op, false, "IQ time constant must be 2.5..12 us"); return; }\n      g_radio->set_iq_tau_us(us);\n      reply(op, true, std::to_string(us));\n    } else if (op == "iqauto") {\n      int on = 1;\n      if (!args(on)) return;\n      g_radio->set_iq_auto(on != 0);\n      reply(op, true, on ? "auto" : "manual");\n    } else if (op == "repair") {');
- fs.writeFileSync(native, cpp);
-
- edit('src/lib/prefs.js', [
-  ["    get repair() { return bool('repair', true); },", "    get repair() { return bool('repair', true); },\n    get iqTau() { const v = read('iqTau'); return typeof v === 'number' && v >= 2.5 && v <= 12 ? v : 5.6; },\n    set iqTau(v) { write('iqTau', v); },\n    get iqAuto() { return bool('iqAuto', true); },\n    set iqAuto(v) { write('iqAuto', !!v); },", "IQ preferences"]
- ]);
- edit('src/lib/app.svelte.js', [
-  ["settings: { comb: prefs.comb, repair: prefs.repair,", "settings: { comb: prefs.comb, iqTau: prefs.iqTau, iqAuto: prefs.iqAuto, repair: prefs.repair,", "IQ settings state"],
-  ["      await cmd(`repair ${prefs.repair ? 1 : 0}`);", "      await cmd(`repair ${prefs.repair ? 1 : 0}`);\n      await cmd(`iqtau ${prefs.iqTau}`);\n      await cmd(`iqauto ${prefs.iqAuto ? 1 : 0}`);", "IQ settings on connect"],
-  ["    else if (key === 'repair') { await cmd(`repair ${v ? 1 : 0}`); return; }", "    else if (key === 'repair') { await cmd(`repair ${v ? 1 : 0}`); return; }\n    else if (key === 'iqTau') { await cmd(`iqtau ${v}`); return; }\n    else if (key === 'iqAuto') { await cmd(`iqauto ${v ? 1 : 0}`); return; }", "IQ live settings"]
- ]);
- edit('src/SettingsScreen.svelte', [
-  ["      <div class=\"row\">\n        <div class=\"col\"><div class=\"head\"><b>Diversity</b>", "      <div class=\"row\">\n        <div class=\"col\"><div class=\"head\"><b>IQ DC compensation</b></div>\n          <p>Adjusts compensation of the receiver's DC-blocking filter directly in complex I/Q, before FM demodulation. Auto measures the adapter; switch it off to set the time constant manually.</p>\n          <div class=\"gainline\"><Toggle label=\"Automatic IQ calibration\" checked={app.settings.iqAuto} onchange={(v) => app.setPref('iqAuto', v)} />\n            <span class=\"mono\">{Number(app.settings.iqTau).toFixed(1)} µs</span></div>\n          <input class=\"gain\" aria-label=\"IQ DC filter time constant\" type=\"range\" min=\"2.5\" max=\"12\" step=\"0.1\" value={app.settings.iqTau} onchange={(e) => app.setPref('iqTau', Number(e.currentTarget.value))} />\n        </div>\n      </div>\n      <div class=\"row\">\n        <div class=\"col\"><div class=\"head\"><b>Diversity</b>", "IQ compensation controls"]
- ]);
  // Port the documented Tinkerglass phase-impulse correction into Kepyur's FM discriminator stream.
  // The USB receiver delivers full complex IQ, so this runs after Kepyur's discriminator, in MHz.
  const dspHeader = path.join(path.resolve(root), 'native', 'dsp', 'video.h');
