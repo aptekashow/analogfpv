@@ -88,6 +88,9 @@ module.exports = function addTuningControls(root) {
 `;
  if (!lc.includes(measureAnchor)) throw new Error('Tinkerglass steady black: missing SyncLevels::measure anchor');
  lc = lc.replace(measureAnchor, measureReplacement);
+ const levelRestartAnchor = '  _drift = _scatter = 0;\n';
+ if (!lc.includes(levelRestartAnchor)) throw new Error('Tinkerglass steady black: missing SyncLevels restart reset');
+ lc = lc.replace(levelRestartAnchor, levelRestartAnchor + '  _blank_ref = 0.f;\n  _blank_n = 0;\n');
  fs.writeFileSync(levelsSource, lc);
 
 
