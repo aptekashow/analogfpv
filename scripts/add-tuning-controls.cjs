@@ -178,10 +178,13 @@ module.exports = function addTuningControls(root) {
 '        current[4*x+c]=static_cast<uint8_t>(std::clamp(static_cast<int>(current[4*x+c])+((e0*weight+128)>>8),0,255));',
 '      }',
 '    }',
-'    std::memcpy(old,current,row_bytes); valid=true;',
+'    std::memcpy(old,current,row_bytes);',
 '  }',
 ''].join('\n');
  vd = vd.replace(helperAnchor, helpers + '\n' + helperAnchor);
+ const fieldEndAnchor = '    cur_field = s.kind;\n    field_line0 = s.line;';
+if (!vd.includes(fieldEndAnchor)) throw new Error('Tinkerglass picture: missing field transition');
+vd = vd.replace(fieldEndAnchor, '    if (cur_field == 0) historyA_valid = true;\n    else if (cur_field == 1) historyB_valid = true;\n    cur_field = s.kind;\n    field_line0 = s.line;');
  const rowAnchor = '  void row_drawn(int64_t k) {\n    // the newest sample it was drawn from is the newest taken: that far before the end of the block in hand';
  if (!vd.includes(rowAnchor)) throw new Error('Tinkerglass picture: missing row_drawn insertion point');
  vd = vd.replace(rowAnchor, '  void row_drawn(int64_t k) {\n    calm_row(k);\n    // the newest sample it was drawn from is the newest taken: that far before the end of the block in hand');
