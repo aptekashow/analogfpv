@@ -27,8 +27,8 @@ module.exports=function addIqTools(root){
  '    if (m.t === \'download\') { const blob=new Blob([m.data],{type:m.name.endsWith(\'.json\')?\'application/json\':\'application/octet-stream\'});const url=URL.createObjectURL(blob);const a=document.createElement(\'a\');a.href=url;a.download=m.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);fire(\'download\',m.name); }\n    else if(m.t===\'recorderror\')fire(\'recorderror\',m.message);\n    else if (m.t === \'painted\') fire(\'painted\', m);',
  'browser IQ download');
  edit('web/app/src/Debug.svelte',
- '      \`last fault \${s.last_fault || \'-\'}\\\\n\` +',
- '      \`IQ I/Q \${s.iq_monitor?.mean_i?.toFixed?.(1) ?? \'-\'} / \${s.iq_monitor?.mean_q?.toFixed?.(1) ?? \'-\'}  RMS \${s.iq_monitor?.rms?.toFixed?.(1) ?? \'-\'}  peak \${s.iq_monitor?.peak?.toFixed?.(0) ?? \'-\'}  clipped \${s.iq_monitor?.clip_pct?.toFixed?.(3) ?? \'-\'}%\\\\n\` +\n      \`last fault \${s.last_fault || \'-\'}\\\\n\` +',
+ '      `last fault',
+ '      `IQ I/Q ${s.iq_monitor?.mean_i?.toFixed?.(1) ?? "-"} / ${s.iq_monitor?.mean_q?.toFixed?.(1) ?? "-"}  RMS ${s.iq_monitor?.rms?.toFixed?.(1) ?? "-"}  peak ${s.iq_monitor?.peak?.toFixed?.(0) ?? "-"}  clipped ${s.iq_monitor?.clip_pct?.toFixed?.(3) ?? "-"}%\\n` +\n      `last fault',
  'debug IQ monitor');
  edit('web/app/src/Debug.svelte',
  '    <button onclick={() => app.command(\'idle\')}>Idle</button>',
